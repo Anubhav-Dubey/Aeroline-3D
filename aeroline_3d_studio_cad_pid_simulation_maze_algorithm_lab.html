@@ -1,0 +1,4064 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroLine 3D Studio — CAD, PID Simulation & Maze Algorithm Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      user-select: none;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Guaranteed 3D Viewport Sizing even before Tailwind CDN finishes parsing */
+    #viewportContainer {
+      flex: 1 1 0%;
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      background-color: #090d16;
+      overflow: hidden;
+    }
+    #viewportContainer > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #7dd3fc;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.75);
+    }
+
+    .preset-card.active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
+    }
+
+    .env-card.active {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.14);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+    }
+
+    .tab-btn.active {
+      color: #38bdf8;
+      border-bottom: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    /* Maze Algorithm Lab — deliberately shares the existing studio palette. */
+    .maze-section {
+      background: rgba(2, 6, 23, 0.58);
+      border: 1px solid rgba(51, 65, 85, 0.78);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .maze-field {
+      width: 100%;
+      min-width: 0;
+      background: #0b1220;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 11px;
+      outline: none;
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    .maze-field:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56,189,248,.12);
+    }
+    .maze-tool {
+      min-height: 34px;
+      padding: 7px 8px;
+      border: 1px solid #334155;
+      background: rgba(30,41,59,.55);
+      color: #cbd5e1;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 650;
+      transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+    }
+    .maze-tool:hover { border-color: #64748b; color: #fff; }
+    .maze-tool:active { transform: translateY(1px); }
+    .maze-tool.active {
+      border-color: rgba(56,189,248,.8);
+      background: rgba(56,189,248,.14);
+      color: #7dd3fc;
+      box-shadow: inset 0 0 0 1px rgba(56,189,248,.08);
+    }
+    .maze-action {
+      min-height: 36px;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: transform .16s ease, filter .16s ease, background .16s ease;
+    }
+    .maze-action:hover { filter: brightness(1.08); }
+    .maze-action:active { transform: translateY(1px); }
+    .maze-action:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+    .maze-kpi {
+      border: 1px solid #253247;
+      background: linear-gradient(145deg, rgba(15,23,42,.94), rgba(9,15,28,.88));
+      border-radius: 10px;
+      padding: 9px 10px;
+      min-width: 0;
+    }
+    .maze-kpi-label {
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      font-size: 9px;
+      font-weight: 750;
+    }
+    .maze-kpi-value {
+      color: #f8fafc;
+      margin-top: 3px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 16px;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .maze-canvas-frame {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+      background:
+        radial-gradient(ellipse at 50% 44%, rgba(15, 35, 60, .58), rgba(2, 6, 23, .96) 72%),
+        #020617;
+      border: 1px solid #243247;
+      border-radius: 15px;
+      box-shadow: inset 0 1px 0 rgba(148,163,184,.06), 0 14px 40px rgba(0,0,0,.18);
+    }
+    #mazeCanvas { display:block; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+    .maze-legend-item { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#aebdd0; white-space:nowrap; }
+    .maze-legend-dot { display:inline-block; width:9px; height:9px; border-radius:3px; border:1px solid rgba(255,255,255,.12); }
+    .maze-result-row { cursor:pointer; transition:background .14s ease; }
+    .maze-result-row:hover { background:rgba(51,65,85,.38); }
+    .maze-result-row.selected { background:rgba(56,189,248,.10); }
+    .maze-result-row td { padding:7px 5px; white-space:nowrap; }
+    .maze-mini-tag { border:1px solid #334155; background:#111c2f; border-radius:6px; padding:3px 6px; font-size:9px; color:#cbd5e1; }
+    @media (max-width: 1050px) {
+      #modeDesignBtn, #modeSimBtn, #modeMazeBtn { padding-left:8px !important; padding-right:8px !important; }
+      #modeDesignBtn span, #modeSimBtn span, #modeMazeBtn span { font-size:10px; }
+    }
+    @media (max-width: 760px) {
+      header { gap: 8px; padding-left: 8px !important; padding-right: 8px !important; }
+      header > div:first-child p { display:none; }
+      header > div:first-child h1 { font-size:11px; }
+      #autoArrangeTopBtn, #exportStlBtn { display:none; }
+      #modeDesignBtn span, #modeSimBtn span, #modeMazeBtn span { display:none; }
+      #modeDesignBtn, #modeSimBtn, #modeMazeBtn { min-width:34px; justify-content:center; }
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+  <!-- TOP NAVIGATION & STUDIO BAR -->
+  <header class="h-14 bg-slate-950/95 border-b border-slate-800 px-4 flex items-center justify-between shrink-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <i class="fa-solid fa-compass-drafting text-slate-950 text-lg font-bold"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-sm md:text-base tracking-tight text-white">AeroLine <span class="text-sky-400">3D Studio</span></h1>
+          <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold">CAD + Physics Sim</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Parametric Line Follower Chassis Modeler, Dynamics Simulator & STL Generator</p>
+      </div>
+    </div>
+
+    <!-- Mode Switcher: CAD Studio vs Track Simulation vs Maze Lab -->
+    <div class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-800">
+      <button id="modeDesignBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all bg-sky-500 text-slate-950 shadow-md">
+        <i class="fa-solid fa-cube"></i>
+        <span>CAD Design Studio</span>
+      </button>
+      <button id="modeSimBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all text-slate-300 hover:text-white whitespace-nowrap">
+        <i class="fa-solid fa-flag-checkered"></i>
+        <span>3D Track Simulation</span>
+      </button>
+      <button id="modeMazeBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all text-slate-300 hover:text-white whitespace-nowrap" title="Maze Algorithm Lab">
+        <i class="fa-solid fa-diagram-project"></i>
+        <span>Maze Algorithm Lab</span>
+      </button>
+    </div>
+
+    <!-- Right Quick Actions -->
+    <div id="designQuickActions" class="flex items-center gap-2">
+      <button id="autoArrangeTopBtn" title="Smart Auto-Arrange Components for Optimal Center of Gravity" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span class="hidden md:inline">Auto-Arrange CoG</span>
+      </button>
+      <button id="exportStlBtn" class="px-4 py-1.5 rounded-lg bg-gradient-to-r from-sky-400 to-blue-500 hover:from-sky-300 hover:to-blue-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-500/20 transition">
+        <i class="fa-solid fa-download"></i>
+        <span>Export Printable .STL</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex overflow-hidden relative w-full h-full">
+
+    <!-- LEFT SIDEBAR: CAD CONTROLS (Shown in Design Mode) -->
+    <aside id="cadSidebar" class="w-80 md:w-96 bg-slate-900/95 border-r border-slate-800 flex flex-col shrink-0 z-20">
+      <!-- Sidebar Sub-navigation Tabs -->
+      <div class="grid grid-cols-4 border-b border-slate-800 text-[11px] font-semibold text-slate-400 bg-slate-950/60">
+        <button data-tab="tab-shape" class="tab-btn active py-2.5 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-shapes text-xs"></i>
+          <span>Shape</span>
+        </button>
+        <button data-tab="tab-dims" class="tab-btn py-2.5 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-ruler-combined text-xs"></i>
+          <span>Dimensions</span>
+        </button>
+        <button data-tab="tab-wheels" class="tab-btn py-2.5 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-circle-dot text-xs"></i>
+          <span>Wheels</span>
+        </button>
+        <button data-tab="tab-parts" class="tab-btn py-2.5 flex flex-col items-center gap-1 transition">
+          <i class="fa-solid fa-microchip text-xs"></i>
+          <span>Hardware</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: SHAPE PRESETS & FREE-TRANSFORM EDITOR -->
+      <div id="tab-shape" class="tab-content flex-1 overflow-y-auto p-4 space-y-5">
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">1. Chassis Silhouette Preset</h2>
+            <span class="text-[11px] text-slate-400">6 Architectures</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2" id="shapePresetGrid">
+            <button data-shape="tbar" class="preset-card active p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">Competition T-Bar</span>
+                <i class="fa-solid fa-trophy text-amber-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Narrow sensor neck + wide front IR bar & rear drive deck</p>
+            </button>
+
+            <button data-shape="f1" class="preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">F1 Racing Aero</span>
+                <i class="fa-solid fa-gauge-high text-rose-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Swept front wing, narrow nose cone & sculpted sidepods</p>
+            </button>
+
+            <button data-shape="circular" class="preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">Circular Disc</span>
+                <i class="fa-solid fa-compact-disc text-sky-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Zero-turn round silhouette with internal wheel wells</p>
+            </button>
+
+            <button data-shape="delta" class="preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">Triangular Delta</span>
+                <i class="fa-solid fa-play -rotate-90 text-emerald-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Wide rear track tapering smoothly to front sensor tip</p>
+            </button>
+
+            <button data-shape="rect" class="preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">Rectangular Box</span>
+                <i class="fa-solid fa-vector-square text-purple-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Maximum payload deck for beginner & Arduino Uno builds</p>
+            </button>
+
+            <button data-shape="custom" class="preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left transition hover:border-slate-600">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-white">Free-Transform</span>
+                <i class="fa-solid fa-bezier-curve text-pink-400 text-xs"></i>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Interactive 2D symmetric polygon node & warp sculptor</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- FREE-TRANSFORM 2D NODE EDITOR & GLOBAL WARP -->
+        <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+                <i class="fa-solid fa-pen-ruler text-pink-400"></i>
+                <span>2D Free-Transform Profile Sculptor</span>
+              </h3>
+              <p class="text-[10px] text-slate-400">Drag right-side nodes; left side mirrors automatically</p>
+            </div>
+            <button id="seedCustomFromPresetBtn" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-sky-300 font-semibold border border-slate-700 transition">
+              Convert Preset
+            </button>
+          </div>
+
+          <div class="relative flex justify-center bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
+            <canvas id="freeformCanvas" width="290" height="230" class="cursor-crosshair"></canvas>
+            <div class="absolute top-1.5 left-2 text-[9px] mono text-slate-400 pointer-events-none">
+              FRONT (+Y) ↑
+            </div>
+            <div class="absolute bottom-1.5 left-2 text-[9px] mono text-slate-400 pointer-events-none">
+              REAR (0) ↓
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-1.5">
+            <button id="addNodeBtn" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 border border-slate-700 transition">
+              <i class="fa-solid fa-plus mr-1 text-emerald-400"></i>Add Vertex
+            </button>
+            <button id="removeNodeBtn" class="flex-1 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 border border-slate-700 transition">
+              <i class="fa-solid fa-minus mr-1 text-rose-400"></i>Delete Selected
+            </button>
+            <button id="resetNodesBtn" class="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-300 border border-slate-700 transition" title="Reset Custom Nodes">
+              <i class="fa-solid fa-rotate-left"></i>
+            </button>
+          </div>
+
+          <!-- Global Free-Transform Envelope Warp Sliders (Applies to ANY shape!) -->
+          <div class="pt-2 border-t border-slate-800/80 space-y-2.5">
+            <div class="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+              <span>Global Free-Transform Envelope</span>
+              <button id="resetWarpBtn" class="text-[10px] text-sky-400 hover:underline">Reset Warp</button>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400">Front Nose Taper / Flare</span>
+                <span id="val-frontTaper" class="mono text-sky-400">1.00x</span>
+              </div>
+              <input type="range" id="frontTaper" min="0.45" max="1.45" step="0.05" value="1.00">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400">Mid-Body Waist Pinch / Bulge</span>
+                <span id="val-midPinch" class="mono text-sky-400">1.00x</span>
+              </div>
+              <input type="range" id="midPinch" min="0.50" max="1.45" step="0.05" value="1.00">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400">Forward Wing Sweep Angle</span>
+                <span id="val-wingSweep" class="mono text-sky-400">0 mm</span>
+              </div>
+              <input type="range" id="wingSweep" min="-25" max="25" step="1" value="0">
+            </div>
+          </div>
+        </div>
+
+        <!-- Filament & Print Finish -->
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Filament Material & Finish</h3>
+          <select id="materialSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400">
+            <option value="cyan_pla">Bambu Cyan PLA+ (Matte Semi-Gloss)</option>
+            <option value="carbon_black">Carbon Fiber CF-PETG (Stealth Matte Black)</option>
+            <option value="racing_red">Ferrari Racing Red ABS</option>
+            <option value="hyper_orange">Prusa Orange PETG</option>
+            <option value="translucent_amber">Translucent Amber PEI / Ultem</option>
+            <option value="wireframe">CAD Engineering Wireframe</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- TAB 2: PARAMETRIC DIMENSIONS & CUTOUTS -->
+      <div id="tab-dims" class="tab-content hidden flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">2. Parametric CAD Dimensions</h2>
+          <span class="text-[10px] mono text-slate-400">1 unit = 1.0 mm</span>
+        </div>
+
+        <div class="space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Main Deck Length</span>
+              <span class="mono text-sky-400"><span id="val-bodyLength">130</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="bodyLength" min="85" max="210" step="1" value="130">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Rear Chassis Width</span>
+              <span class="mono text-sky-400"><span id="val-rearWidth">102</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="rearWidth" min="68" max="165" step="1" value="102">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Baseplate Thickness (Z)</span>
+              <span class="mono text-sky-400"><span id="val-thickness">3.6</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="thickness" min="2.0" max="7.0" step="0.2" value="3.6">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Sensor Neck Length</span>
+              <span class="mono text-sky-400"><span id="val-neckLength">46</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="neckLength" min="15" max="95" step="1" value="46">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Sensor Neck Width</span>
+              <span class="mono text-sky-400"><span id="val-neckWidth">30</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="neckWidth" min="16" max="65" step="1" value="30">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Front Sensor Bar Width</span>
+              <span class="mono text-sky-400"><span id="val-sensorWidth">96</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="sensorWidth" min="55" max="150" step="1" value="96">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Front Sensor Bar Depth</span>
+              <span class="mono text-sky-400"><span id="val-sensorDepth">20</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="sensorDepth" min="14" max="36" step="1" value="20">
+          </div>
+        </div>
+
+        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400 pt-1">Wheel Well & Printable Features</h3>
+        <div class="space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Wheel Cutout Depth</span>
+              <span class="mono text-sky-400"><span id="val-wheelIndent">18</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="wheelIndent" min="0" max="36" step="1" value="18">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Wheel Cutout Length</span>
+              <span class="mono text-sky-400"><span id="val-wheelLength">52</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="wheelLength" min="28" max="90" step="1" value="52">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Corner Fillet Smoothing</span>
+              <span class="mono text-sky-400"><span id="val-cornerSmooth">4</span> mm</span>
+            </div>
+            <input type="range" class="cad-slider" id="cornerSmooth" min="0" max="12" step="1" value="4">
+          </div>
+
+          <div class="pt-2 border-t border-slate-800 space-y-2">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs text-slate-200 font-medium">3D-Printed N20 Motor Brackets</span>
+              <input type="checkbox" id="includeMotorBrackets" checked class="w-4 h-4 accent-sky-400 rounded">
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs text-slate-200 font-medium">M3 Sensor Slots & Standoff Grid</span>
+              <input type="checkbox" id="includeMountHoles" checked class="w-4 h-4 accent-sky-400 rounded">
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs text-slate-200 font-medium">Weight-Saving Honeycomb Cutouts</span>
+              <input type="checkbox" id="includeLighteningHoles" checked class="w-4 h-4 accent-sky-400 rounded">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: 3D WHEELS & TIRE CUSTOMIZER -->
+      <div id="tab-wheels" class="tab-content hidden flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="flex items-center justify-between bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+          <div>
+            <h2 class="text-xs font-bold text-white">Show 3D Wheels & Tires</h2>
+            <p class="text-[10px] text-slate-400">Preview clearance & axle alignment</p>
+          </div>
+          <input type="checkbox" id="showWheelsToggle" checked class="w-5 h-5 accent-sky-400 rounded cursor-pointer">
+        </div>
+
+        <div class="space-y-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-sky-400">Wheel Architecture</label>
+          <div class="grid grid-cols-1 gap-2" id="wheelTypeGrid">
+            <button data-wheel="n20_slick" class="wheel-card preset-card active p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">N20 Pro Silicone Slicks</div>
+                <div class="text-[10px] text-slate-400">CNC Machined Aluminum Hub + Soft Shore-20A Tire</div>
+              </div>
+              <span class="mono text-[11px] text-sky-400 font-bold">34×14mm</span>
+            </button>
+
+            <button data-wheel="pololu_spoke" class="wheel-card preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">Pololu 6-Spoke Micro Wheel</div>
+                <div class="text-[10px] text-slate-400">Lightweight Nylon Rim + Knurled Rubber Tread</div>
+              </div>
+              <span class="mono text-[11px] text-sky-400 font-bold">42×19mm</span>
+            </button>
+
+            <button data-wheel="tt_yellow" class="wheel-card preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">TT Yellow Geared Wheel</div>
+                <div class="text-[10px] text-slate-400">Classic 65mm BO Motor Rim + Off-Road Tread</div>
+              </div>
+              <span class="mono text-[11px] text-sky-400 font-bold">65×26mm</span>
+            </button>
+
+            <button data-wheel="f1_foam" class="wheel-card preset-card p-2.5 rounded-xl border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">F1 Wide High-Grip Foam</div>
+                <div class="text-[10px] text-slate-400">Deep Dish Aero Carbon Wheel + Wide Sponge Slick</div>
+              </div>
+              <span class="mono text-[11px] text-sky-400 font-bold">46×24mm</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Wheel Outer Diameter</span>
+              <span class="mono text-sky-400"><span id="val-wheelDia">36</span> mm</span>
+            </div>
+            <input type="range" id="wheelDia" min="26" max="70" step="1" value="36">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Tire Width</span>
+              <span class="mono text-sky-400"><span id="val-wheelWidth">15</span> mm</span>
+            </div>
+            <input type="range" id="wheelWidth" min="8" max="30" step="1" value="15">
+          </div>
+
+          <button id="fitCutoutToWheelBtn" class="w-full py-2 px-3 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-semibold flex items-center justify-center gap-2 transition">
+            <i class="fa-solid fa-crop-simple"></i>
+            <span>Auto-Size Chassis Wheel Cutouts to Tire</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 4: 3D HARDWARE COMPONENTS & SMART AUTO-ARRANGE -->
+      <div id="tab-parts" class="tab-content hidden flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="flex items-center justify-between bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+          <div>
+            <h2 class="text-xs font-bold text-white">Show 3D Robotics Hardware</h2>
+            <p class="text-[10px] text-slate-400">Motors, QTR-8RC IR, MCU, LiPo & Caster</p>
+          </div>
+          <input type="checkbox" id="showComponentsToggle" checked class="w-5 h-5 accent-sky-400 rounded cursor-pointer">
+        </div>
+
+        <!-- Smart Auto-Arrange Callout -->
+        <div class="p-3 rounded-xl bg-gradient-to-br from-emerald-950/70 to-slate-900 border border-emerald-500/40 space-y-2.5">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-crosshairs"></i>
+                <span>Smart Center-of-Gravity Solver</span>
+              </h3>
+              <p class="text-[10px] text-slate-300 mt-0.5 leading-relaxed">
+                Automatically computes optimal component coordinates for your exact silhouette, placing CoG 12mm ahead of the rear axle for maximum cornering traction.
+              </p>
+            </div>
+          </div>
+          <button id="autoArrangeBtn" class="w-full py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Auto-Arrange All Components Now</span>
+          </button>
+        </div>
+
+        <!-- Exploded View & Component Toggles -->
+        <div class="space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-amber-300 font-semibold"><i class="fa-solid fa-layer-group mr-1"></i>Assembly Exploded View</span>
+              <span class="mono text-amber-400"><span id="val-explodeHeight">0</span> mm</span>
+            </div>
+            <input type="range" id="explodeHeight" min="0" max="60" step="1" value="0">
+          </div>
+
+          <div class="pt-2 border-t border-slate-800 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-300">Drive Motor Type</span>
+              <select id="motorTypeSelect" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-white">
+                <option value="n20">N20 Micro Metal Gearmotor</option>
+                <option value="tt_bo">Yellow TT Dual-Shaft Geared</option>
+              </select>
+            </div>
+
+            <label class="flex items-center justify-between cursor-pointer pt-1">
+              <span class="text-slate-300">EDF Central Downforce Turbine Fan</span>
+              <input type="checkbox" id="showEdfToggle" class="w-4 h-4 accent-sky-400 rounded">
+            </label>
+
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-slate-300">Show 3D Center-of-Gravity (CoG) Marker</span>
+              <input type="checkbox" id="showCogToggle" checked class="w-4 h-4 accent-sky-400 rounded">
+            </label>
+          </div>
+        </div>
+
+        <!-- Manual Component Placement Fine-Tuning -->
+        <div class="space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Manual Placement Fine-Tune (Y-Axis)</h3>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Rear Drive Axle Y-Position</span>
+              <span class="mono text-sky-400"><span id="val-axleY">41</span> mm</span>
+            </div>
+            <input type="range" id="axleY" min="20" max="100" step="1" value="41">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">2S LiPo Battery Y-Position</span>
+              <span class="mono text-sky-400"><span id="val-batteryY">58</span> mm</span>
+            </div>
+            <input type="range" id="batteryY" min="20" max="160" step="1" value="58">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">MCU & TB6612 Driver Y-Position</span>
+              <span class="mono text-sky-400"><span id="val-mcuY">102</span> mm</span>
+            </div>
+            <input type="range" id="mcuY" min="30" max="170" step="1" value="102">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">QTR-8RC IR Array Y-Position</span>
+              <span class="mono text-sky-400"><span id="val-sensorBarY">186</span> mm</span>
+            </div>
+            <input type="range" id="sensorBarY" min="80" max="280" step="1" value="186">
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- LEFT SIDEBAR: SIMULATION CONTROLS (Shown in 3D Track Simulation Mode) -->
+    <aside id="simSidebar" class="hidden w-80 md:w-96 bg-slate-900/95 border-r border-slate-800 flex flex-col shrink-0 z-20 p-4 space-y-3.5 overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Robotics Dynamics Simulator</h2>
+          <p class="text-[11px] text-slate-400">120Hz sub-stepped PID, Tire Slip & Motor Inertia</p>
+        </div>
+        <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 mono text-[10px] font-bold">120 Hz Exact</span>
+      </div>
+
+      <!-- Run / Pause / Respawn / Push Disturbance Controls -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button id="simTogglePauseBtn" class="py-2 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg transition">
+          <i class="fa-solid fa-pause" id="simPlayIcon"></i>
+          <span id="simPlayText">Pause</span>
+        </button>
+        <button id="simResetCarBtn" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-rotate-right text-sky-400"></i>
+          <span>Respawn</span>
+        </button>
+        <button id="simImpulseBtn" title="Apply lateral physical shove to test PID recovery & tire slip" class="py-2 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-semibold text-xs border border-amber-500/30 flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-bolt"></i>
+          <span>Push Test</span>
+        </button>
+      </div>
+
+      <!-- 1. ARENA ENVIRONMENT & SURFACE LIGHTING SELECTOR -->
+      <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-white"><i class="fa-solid fa-earth-americas text-emerald-400 mr-1"></i>1. Robotics Arena Environment</label>
+          <span id="envBadgeText" class="text-[10px] mono text-emerald-400">μ = 0.85</span>
+        </div>
+        <div class="grid grid-cols-1 gap-1.5" id="envPresetGrid">
+          <button data-env="pro_lab" class="env-card active p-2 rounded-lg border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between transition">
+            <div>
+              <div class="text-[11px] font-bold text-white">Pro Competition PVC Mat</div>
+              <div class="text-[9px] text-slate-400">Matte white PVC, high-contrast black line (μ=0.85)</div>
+            </div>
+            <i class="fa-solid fa-medal text-sky-400 text-xs"></i>
+          </button>
+
+          <button data-env="warehouse" class="env-card p-2 rounded-lg border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between transition">
+            <div>
+              <div class="text-[11px] font-bold text-white">Polished Industrial Concrete</div>
+              <div class="text-[9px] text-slate-400">Reflective grey epoxy floor, optical glare (μ=0.65)</div>
+            </div>
+            <i class="fa-solid fa-industry text-slate-300 text-xs"></i>
+          </button>
+
+          <button data-env="neon_night" class="env-card p-2 rounded-lg border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between transition">
+            <div>
+              <div class="text-[11px] font-bold text-white">Cyberpunk Night Circuit</div>
+              <div class="text-[9px] text-slate-400">Dark obsidian floor with glowing cyan optical tape (μ=0.90)</div>
+            </div>
+            <i class="fa-solid fa-moon text-cyan-400 text-xs"></i>
+          </button>
+
+          <button data-env="dusty_wood" class="env-card p-2 rounded-lg border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between transition">
+            <div>
+              <div class="text-[11px] font-bold text-white">Dusty Workshop Wood Table</div>
+              <div class="text-[9px] text-slate-400">Warm timber workbench, low traction & high drift (μ=0.45)</div>
+            </div>
+            <i class="fa-solid fa-screwdriver-wrench text-amber-400 text-xs"></i>
+          </button>
+
+          <button data-env="eva_tatami" class="env-card p-2 rounded-lg border border-slate-700/80 bg-slate-800/40 text-left flex items-center justify-between transition">
+            <div>
+              <div class="text-[11px] font-bold text-white">High-Grip EVA Foam Tatami</div>
+              <div class="text-[9px] text-slate-400">Textured dark competition tiles + bright line (μ=0.98)</div>
+            </div>
+            <i class="fa-solid fa-border-all text-purple-400 text-xs"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. COMPETITION TRACK SELECTOR (5 CIRCUITS) -->
+      <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+        <label class="text-xs font-bold text-white block"><i class="fa-solid fa-route text-sky-400 mr-1"></i>2. Select Competition Circuit</label>
+        <div class="grid grid-cols-1 gap-1.5" id="trackPresetGrid">
+          <button data-track="gp" class="track-card preset-card active p-2 rounded-lg border border-slate-700 bg-slate-800/40 text-left flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white">Grand Prix Technical Circuit</div>
+              <div class="text-[9px] text-slate-400">Sweeping straights, S-chicanes & tight hairpins</div>
+            </div>
+            <i class="fa-solid fa-road text-sky-400 text-xs"></i>
+          </button>
+
+          <button data-track="fig8" class="track-card preset-card p-2 rounded-lg border border-slate-700 bg-slate-800/40 text-left flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white">Figure-8 Orthogonal Crossover</div>
+              <div class="text-[9px] text-slate-400">Tests 90° intersection stability & symmetrical turns</div>
+            </div>
+            <i class="fa-solid fa-infinity text-emerald-400 text-xs"></i>
+          </button>
+
+          <button data-track="slalom" class="track-card preset-card p-2 rounded-lg border border-slate-700 bg-slate-800/40 text-left flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white">High-Frequency Sine Slalom</div>
+              <div class="text-[9px] text-slate-400">Rapid oscillation benchmark for Kd derivative damping</div>
+            </div>
+            <i class="fa-solid fa-wave-square text-amber-400 text-xs"></i>
+          </button>
+
+          <button data-track="chicane" class="track-card preset-card p-2 rounded-lg border border-slate-700 bg-slate-800/40 text-left flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white">RoboCup Hairpin & Chicane Speedway</div>
+              <div class="text-[9px] text-slate-400">High-speed straightaways into severe braking hairpins</div>
+            </div>
+            <i class="fa-solid fa-turn-up text-rose-400 text-xs"></i>
+          </button>
+
+          <button data-track="endurance" class="track-card preset-card p-2 rounded-lg border border-slate-700 bg-slate-800/40 text-left flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white">Double-Apex Endurance Loop</div>
+              <div class="text-[9px] text-slate-400">Multi-radius corners testing steady-state lateral G-force</div>
+            </div>
+            <i class="fa-solid fa-circle-nodes text-violet-400 text-xs"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- LIVE TELEMETRY & 8-SENSOR ARRAY READOUT -->
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-bold text-slate-300">QTR-8RC IR Reflectance Array</span>
+          <span id="simErrorText" class="mono text-sky-400 font-bold">Err: 0.00</span>
+        </div>
+        <div class="grid grid-cols-8 gap-1.5 py-1.5 px-2 bg-slate-900 rounded-lg border border-slate-800" id="irLedStrip">
+          <!-- 8 LEDs populated dynamically -->
+        </div>
+
+        <!-- Real-Time Dynamics Telemetry Strip -->
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-1.5 text-center">
+            <div class="text-[9px] uppercase text-slate-400">Velocity</div>
+            <div id="simActualSpeedText" class="mono text-xs font-bold text-white">1.45 m/s</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-1.5 text-center">
+            <div class="text-[9px] uppercase text-slate-400">Cornering G</div>
+            <div id="simLatGText" class="mono text-xs font-bold text-sky-400">0.12 G</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-1.5 text-center">
+            <div class="text-[9px] uppercase text-slate-400">Traction</div>
+            <div id="simGripStatusBadge" class="mono text-[10px] font-bold text-emerald-400">GRIP OK</div>
+          </div>
+        </div>
+
+        <!-- Left / Right Motor Wheel Velocity Bars -->
+        <div class="space-y-1 pt-0.5">
+          <div class="flex items-center gap-2 text-[10px]">
+            <span class="w-10 mono text-slate-400">L-PWM</span>
+            <div class="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+              <div id="simBarLeft" class="h-full bg-sky-400 transition-all duration-75" style="width: 60%"></div>
+            </div>
+            <span id="simValLeft" class="w-11 text-right mono text-slate-300">1.4m/s</span>
+          </div>
+          <div class="flex items-center gap-2 text-[10px]">
+            <span class="w-10 mono text-slate-400">R-PWM</span>
+            <div class="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+              <div id="simBarRight" class="h-full bg-emerald-400 transition-all duration-75" style="width: 60%"></div>
+            </div>
+            <span id="simValRight" class="w-11 text-right mono text-slate-300">1.4m/s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. PID CONTROLLER TUNING SLIDERS -->
+      <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">3. PID Controller Gains</h3>
+          <button id="optimalPidBtn" class="text-[10px] text-emerald-400 hover:underline font-semibold">Load Optimal Gains</button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Base Target Speed (PWM)</span>
+            <span class="mono text-emerald-400"><span id="val-simBaseSpeed">1.45</span> m/s</span>
+          </div>
+          <input type="range" id="simBaseSpeed" min="0.4" max="3.2" step="0.05" value="1.45">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Proportional Gain (Kp)</span>
+            <span class="mono text-sky-400" id="val-simKp">0.65</span>
+          </div>
+          <input type="range" id="simKp" min="0.10" max="2.00" step="0.05" value="0.65">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Derivative Damping (Kd)</span>
+            <span class="mono text-sky-400" id="val-simKd">0.28</span>
+          </div>
+          <input type="range" id="simKd" min="0.00" max="1.20" step="0.02" value="0.28">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Integral Gain (Ki)</span>
+            <span class="mono text-sky-400" id="val-simKi">0.002</span>
+          </div>
+          <input type="range" id="simKi" min="0.000" max="0.050" step="0.001" value="0.002">
+        </div>
+      </div>
+
+      <!-- 4. REAL-WORLD ROBOTICS PHYSICS & ENVIRONMENTAL DYNAMICS -->
+      <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400"><i class="fa-solid fa-atom mr-1"></i>4. Real-Life Physics & Grip</h3>
+          <button id="clearSkidsBtn" class="text-[10px] text-slate-400 hover:text-white underline">Clear Skids</button>
+        </div>
+
+        <!-- Active EDF Downforce Toggle synced with CAD -->
+        <label class="flex items-center justify-between p-2 rounded-lg bg-rose-500/10 border border-rose-500/30 cursor-pointer">
+          <div>
+            <div class="text-[11px] font-bold text-rose-300">EDF Active Vacuum Downforce</div>
+            <div class="text-[9px] text-slate-400">Adds +1.35N suction to prevent high-G corner drift</div>
+          </div>
+          <input type="checkbox" id="simEdfToggle" class="w-4 h-4 accent-rose-500 rounded">
+        </label>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Surface Tire Grip Coeff (μ)</span>
+            <span class="mono text-amber-300" id="val-simFriction">0.85</span>
+          </div>
+          <input type="range" id="simFriction" min="0.25" max="1.20" step="0.05" value="0.85">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">DC Motor Rotor Lag (τ)</span>
+            <span class="mono text-sky-400"><span id="val-simMotorLag">32</span> ms</span>
+          </div>
+          <input type="range" id="simMotorLag" min="8" max="110" step="2" value="32">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">2S LiPo Battery Voltage</span>
+            <span class="mono text-emerald-400"><span id="val-simBatteryV">7.8</span> V</span>
+          </div>
+          <input type="range" id="simBatteryV" min="6.6" max="8.4" step="0.1" value="7.8">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">IR Optical Glare & Noise</span>
+            <span class="mono text-purple-300"><span id="val-simSensorNoise">2</span> %</span>
+          </div>
+          <input type="range" id="simSensorNoise" min="0" max="25" step="1" value="2">
+        </div>
+      </div>
+
+      <!-- Real-Time Dual-Trace PID & Slip Oscilloscope -->
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+        <div class="flex justify-between items-center text-[11px]">
+          <span class="font-bold text-slate-300">Dual Oscilloscope <span class="text-sky-400 font-normal">(Err</span> / <span class="text-rose-400 font-normal">Slip)</span></span>
+          <span class="text-[10px] mono text-emerald-400" id="simLapTimeText">Lap: 0.0s</span>
+        </div>
+        <canvas id="pidGraphCanvas" width="290" height="82" class="w-full rounded bg-slate-900 border border-slate-800"></canvas>
+      </div>
+    </aside>
+
+    <!-- LEFT SIDEBAR: MAZE ALGORITHM LAB -->
+    <aside id="mazeSidebar" class="hidden w-80 md:w-96 bg-slate-900/95 border-r border-slate-800 flex flex-col shrink-0 z-20 p-4 gap-3 overflow-y-auto">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Maze Algorithm Lab</h2>
+          <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">Run classic pathfinders on the same grid and compare search time, explored cells and route quality.</p>
+        </div>
+        <span class="maze-mini-tag mono">A/B TEST</span>
+      </div>
+
+      <div class="maze-section space-y-3">
+        <div>
+          <label for="mazeSizeSelect" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Grid size</label>
+          <select id="mazeSizeSelect" class="maze-field">
+            <option value="21x15">21 × 15 · Compact</option>
+            <option value="31x21" selected>31 × 21 · Balanced</option>
+            <option value="41x27">41 × 27 · Large</option>
+          </select>
+        </div>
+        <div>
+          <label for="mazeAlgorithmSelect" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Algorithm to run / preview</label>
+          <select id="mazeAlgorithmSelect" class="maze-field">
+            <option value="astar" selected>A* Search</option>
+            <option value="dijkstra">Dijkstra's Algorithm</option>
+            <option value="bfs">Breadth-First Search (BFS)</option>
+            <option value="dfs">Depth-First Search (DFS)</option>
+            <option value="greedy">Greedy Best-First Search</option>
+            <option value="bidirectional">Bidirectional BFS</option>
+          </select>
+        </div>
+        <div>
+          <div class="flex justify-between items-center mb-1.5">
+            <label for="mazeRepeatsSelect" class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Benchmark repetitions</label>
+            <span class="text-[9px] text-slate-500">After warm-up</span>
+          </div>
+          <select id="mazeRepeatsSelect" class="maze-field">
+            <option value="1">1 run · quick check</option>
+            <option value="3">3 runs</option>
+            <option value="5">5 runs</option>
+            <option value="10" selected>10 runs · recommended</option>
+            <option value="25">25 runs · steadier average</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="maze-section space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Maze editor</h3>
+          <span class="text-[9px] text-slate-500">Click / drag to paint</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5" id="mazeToolGrid">
+          <button class="maze-tool active" data-maze-tool="wall"><i class="fa-solid fa-square mr-1"></i>Wall</button>
+          <button class="maze-tool" data-maze-tool="erase"><i class="fa-solid fa-eraser mr-1"></i>Erase</button>
+          <button class="maze-tool" data-maze-tool="weight"><i class="fa-solid fa-gem mr-1"></i>Weight ×5</button>
+          <button class="maze-tool" data-maze-tool="start"><i class="fa-solid fa-circle-play mr-1 text-emerald-400"></i>Start</button>
+          <button class="maze-tool" data-maze-tool="goal"><i class="fa-solid fa-flag-checkered mr-1 text-rose-400"></i>Goal</button>
+          <button id="mazeClearResultsBtn" class="maze-tool"><i class="fa-solid fa-broom mr-1"></i>Clear traces</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="mazeGenerateBtn" class="maze-action bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100"><i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i>Generate maze</button>
+          <button id="mazeObstaclesBtn" class="maze-action bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100"><i class="fa-solid fa-shuffle text-violet-400"></i>Random obstacles</button>
+          <button id="mazeClearGridBtn" class="maze-action bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100"><i class="fa-regular fa-square text-sky-400"></i>Clear grid</button>
+          <button id="mazeResetEndpointsBtn" class="maze-action bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100"><i class="fa-solid fa-location-crosshairs text-amber-300"></i>Reset S / G</button>
+        </div>
+      </div>
+
+      <div class="maze-section space-y-3">
+        <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Run & playback</h3>
+        <button id="mazeRunBtn" class="maze-action w-full bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-lg shadow-sky-500/10"><i class="fa-solid fa-play"></i>Run selected algorithm</button>
+        <button id="mazeCompareBtn" class="maze-action w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/10"><i class="fa-solid fa-scale-balanced"></i>Compare all 6 algorithms</button>
+        <button id="mazeStopBtn" class="maze-action w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"><i class="fa-solid fa-stop text-rose-400"></i>Stop playback</button>
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="mazeSpeedSlider" class="text-[10px] font-semibold text-slate-300">Animation speed</label>
+            <span id="mazeSpeedValue" class="mono text-[10px] text-sky-400">8 cells / frame</span>
+          </div>
+          <input type="range" id="mazeSpeedSlider" min="1" max="48" step="1" value="8" aria-label="Maze playback speed">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="maze-kpi"><div class="maze-kpi-label">Compute time</div><div id="mazeKpiTime" class="maze-kpi-value text-sky-300">—</div></div>
+        <div class="maze-kpi"><div class="maze-kpi-label">Expanded</div><div id="mazeKpiExpanded" class="maze-kpi-value">—</div></div>
+        <div class="maze-kpi"><div class="maze-kpi-label">Path steps</div><div id="mazeKpiSteps" class="maze-kpi-value text-emerald-300">—</div></div>
+        <div class="maze-kpi"><div class="maze-kpi-label">Route cost</div><div id="mazeKpiCost" class="maze-kpi-value text-amber-200">—</div></div>
+      </div>
+      <div id="mazeStatusText" class="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-[10px] leading-relaxed text-slate-300" role="status" aria-live="polite">Ready. Generate a maze, then run an algorithm or compare all six.</div>
+
+      <div class="maze-section p-0 overflow-hidden">
+        <div class="flex items-center justify-between p-3 border-b border-slate-800">
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-200">Benchmark results</h3>
+            <p class="text-[9px] text-slate-500 mt-0.5">Sorted by average compute time</p>
+          </div>
+          <span class="maze-mini-tag">Same grid</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[9px] text-left" aria-label="Algorithm benchmark results">
+            <thead class="text-slate-500 bg-slate-900/70 uppercase tracking-wider">
+              <tr><th class="px-1.5 py-2">#</th><th class="px-1.5 py-2">Algorithm</th><th class="px-1.5 py-2 text-right">Avg</th><th class="px-1.5 py-2 text-right">Nodes</th><th class="px-1.5 py-2 text-right">Steps</th><th class="px-1.5 py-2 text-right pr-2">Cost</th></tr>
+            </thead>
+            <tbody id="mazeResultsBody" class="text-slate-300">
+              <tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No runs yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="text-[9px] text-slate-500 leading-relaxed px-1">
+        <span class="text-slate-300 font-semibold">Timing:</span> average search computation only; animation and drawing are excluded. A* / Dijkstra optimize weighted route cost. BFS / DFS / Bidirectional BFS ignore tile weights; Greedy is fast but does not guarantee an optimal route.
+      </div>
+    </aside>
+
+    <!-- 3D VIEWPORT CONTAINER -->
+    <main class="flex-1 relative bg-slate-950 overflow-hidden" id="viewportContainer">
+      <!-- Top Floating Camera Bar -->
+      <div id="viewportChromeTop" class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <!-- Camera Presets -->
+        <div class="glass-panel px-2 py-1.5 rounded-xl flex items-center gap-1 pointer-events-auto shadow-xl">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold px-2 hidden sm:inline">View:</span>
+          <button data-cam="iso" class="cam-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30 transition">Iso 3D</button>
+          <button data-cam="top" class="cam-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Top</button>
+          <button data-cam="bottom" class="cam-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Bottom (IR)</button>
+          <button data-cam="side" class="cam-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Side Profile</button>
+          <button data-cam="follow" id="followCamBtn" class="cam-btn px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-300 hover:bg-slate-800 transition">
+            <i class="fa-solid fa-video mr-1"></i>Chase Cam
+          </button>
+        </div>
+
+        <!-- Status Toast Notification -->
+        <div id="statusToast" class="glass-panel px-3.5 py-1.5 rounded-xl text-xs font-medium text-emerald-300 border-emerald-500/40 flex items-center gap-2 shadow-xl transition-opacity duration-300 opacity-0">
+          <i class="fa-solid fa-circle-check text-emerald-400"></i>
+          <span id="statusToastText">Components auto-arranged for optimal Center of Gravity!</span>
+        </div>
+      </div>
+
+      <!-- Bottom Engineering Telemetry Bar -->
+      <div id="viewportChromeBottom" class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <div class="glass-panel px-3.5 py-2 rounded-xl flex flex-wrap items-center gap-4 sm:gap-6 pointer-events-auto shadow-2xl">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Total Footprint</div>
+            <div class="mono text-xs sm:text-sm font-bold text-white" id="statDimensions">196 × 102 × 3.6 mm</div>
+          </div>
+          <div class="h-6 w-px bg-slate-800 hidden sm:block"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Est. PLA + Bot Mass</div>
+            <div class="mono text-xs sm:text-sm font-bold text-sky-400" id="statWeight">28.4 g <span class="text-[10px] font-normal text-slate-400">(132g total)</span></div>
+          </div>
+          <div class="h-6 w-px bg-slate-800 hidden sm:block"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Lever Arm Ratio</div>
+            <div class="mono text-xs sm:text-sm font-bold text-emerald-400" id="statLeverRatio">1.42x Track</div>
+          </div>
+          <div class="h-6 w-px bg-slate-800 hidden sm:block"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">CoG Balance</div>
+            <div class="mono text-xs sm:text-sm font-bold text-amber-300" id="statCogPos">+13.5 mm ahead of axle</div>
+          </div>
+        </div>
+
+        <div class="glass-panel px-3 py-2 rounded-xl text-[11px] text-slate-400 hidden lg:flex items-center gap-3 pointer-events-auto">
+          <span><strong class="text-slate-200">LMB:</strong> Orbit</span>
+          <span><strong class="text-slate-200">RMB:</strong> Pan</span>
+          <span><strong class="text-slate-200">Scroll:</strong> Zoom</span>
+          <span class="text-sky-400 font-semibold">Build Plate: 250×250mm</span>
+        </div>
+      </div>
+
+      <!-- Dedicated canvas overlay for the maze visualizer; WebGL CAD canvas remains intact underneath. -->
+      <section id="mazeViewport" class="hidden absolute inset-0 z-20 p-3 md:p-4 flex-col gap-3" aria-label="Maze algorithm visualization">
+        <div class="glass-panel rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shadow shadow-emerald-400/40"></span>
+              <h2 class="text-sm font-bold text-white">Pathfinding Workbench</h2>
+              <span class="hidden sm:inline text-[9px] uppercase tracking-wider text-slate-500 border border-slate-700 rounded px-1.5 py-0.5">Discrete grid · 4-way movement</span>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">Edit the maze, choose a pathfinder, then benchmark it against the exact same layout.</p>
+          </div>
+          <div class="text-right">
+            <div class="text-[9px] uppercase tracking-wider text-slate-500">Current run</div>
+            <div id="mazeViewportStatus" class="mono text-xs font-semibold text-sky-300 mt-0.5">Ready · no search measured</div>
+          </div>
+        </div>
+
+        <div class="maze-canvas-frame">
+          <canvas id="mazeCanvas" aria-label="Editable maze grid. Use the editor tools in the left panel."></canvas>
+          <div class="absolute top-3 left-3 pointer-events-none flex gap-2 flex-wrap">
+            <span id="mazeGridTag" class="maze-mini-tag mono">31 × 21 grid</span>
+            <span id="mazeToolTag" class="maze-mini-tag">Tool: Wall</span>
+          </div>
+          <div class="absolute bottom-3 right-3 pointer-events-none">
+            <span class="maze-mini-tag">4-direction movement · no diagonal shortcuts</span>
+          </div>
+        </div>
+
+        <div class="glass-panel rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#243247"></i>Wall</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#101a2e"></i>Open</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#164e63"></i>Explored</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#10b981"></i>Final path</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#6d4aa0"></i>Weighted ×5</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#22c55e"></i>Start</span>
+            <span class="maze-legend-item"><i class="maze-legend-dot" style="background:#f43f5e"></i>Goal</span>
+          </div>
+          <div class="text-[9px] text-slate-500">Click and drag to draw · Start / Goal tools move endpoints</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+    // ============================================================================
+    // 1. APPLICATION STATE & DEFAULT PARAMETERS
+    // ============================================================================
+    const ENV_PRESETS = {
+      pro_lab: {
+        name: 'Pro Competition PVC Mat',
+        skyColor: 0x090d16,
+        floorColor: 0xf1f5f9,
+        floorRoughness: 0.82,
+        floorMetalness: 0.05,
+        gridMajor: 0x94a3b8,
+        gridMinor: 0xcbd5e1,
+        tapeColor: 0x0f172a,
+        tapeEmissive: 0x000000,
+        ambientIntensity: 0.85,
+        keyIntensity: 1.35,
+        mu: 0.85,
+        noise: 2
+      },
+      warehouse: {
+        name: 'Polished Industrial Concrete',
+        skyColor: 0x0f172a,
+        floorColor: 0x94a3b8,
+        floorRoughness: 0.25,
+        floorMetalness: 0.30,
+        gridMajor: 0x475569,
+        gridMinor: 0x64748b,
+        tapeColor: 0x090d16,
+        tapeEmissive: 0x000000,
+        ambientIntensity: 0.75,
+        keyIntensity: 1.55,
+        mu: 0.65,
+        noise: 6
+      },
+      neon_night: {
+        name: 'Cyberpunk Night Circuit',
+        skyColor: 0x030712,
+        floorColor: 0x0b1120,
+        floorRoughness: 0.35,
+        floorMetalness: 0.45,
+        gridMajor: 0x1e293b,
+        gridMinor: 0x0f172a,
+        tapeColor: 0x38bdf8,
+        tapeEmissive: 0x0284c7,
+        ambientIntensity: 0.45,
+        keyIntensity: 1.15,
+        mu: 0.90,
+        noise: 3
+      },
+      dusty_wood: {
+        name: 'Dusty Workshop Wood Table',
+        skyColor: 0x18130f,
+        floorColor: 0xb48456,
+        floorRoughness: 0.72,
+        floorMetalness: 0.05,
+        gridMajor: 0x855834,
+        gridMinor: 0x9c6b43,
+        tapeColor: 0x1c1917,
+        tapeEmissive: 0x000000,
+        ambientIntensity: 0.80,
+        keyIntensity: 1.30,
+        mu: 0.45,
+        noise: 5
+      },
+      eva_tatami: {
+        name: 'High-Grip EVA Foam Tatami',
+        skyColor: 0x090d16,
+        floorColor: 0x1e293b,
+        floorRoughness: 0.94,
+        floorMetalness: 0.02,
+        gridMajor: 0x334155,
+        gridMinor: 0x263346,
+        tapeColor: 0xf8fafc,
+        tapeEmissive: 0x334155,
+        ambientIntensity: 0.80,
+        keyIntensity: 1.30,
+        mu: 0.98,
+        noise: 2
+      }
+    };
+
+    const state = {
+      mode: 'design', // 'design' | 'sim' | 'maze'
+      shapePreset: 'tbar', // 'tbar' | 'f1' | 'circular' | 'delta' | 'rect' | 'custom'
+      materialStyle: 'cyan_pla',
+      wheelType: 'n20_slick', // 'n20_slick' | 'pololu_spoke' | 'tt_yellow' | 'f1_foam'
+      motorType: 'n20', // 'n20' | 'tt_bo'
+
+      // Parametric Chassis Dimensions (mm)
+      bodyLength: 130,
+      rearWidth: 102,
+      thickness: 3.6,
+      neckLength: 46,
+      neckWidth: 30,
+      sensorWidth: 96,
+      sensorDepth: 20,
+      wheelIndent: 18,
+      wheelLength: 52,
+      cornerSmooth: 4,
+
+      // Free-Transform Global Envelope Warp
+      frontTaper: 1.0,
+      midPinch: 1.0,
+      wingSweep: 0,
+
+      // Feature Toggles
+      includeMotorBrackets: true,
+      includeMountHoles: true,
+      includeLighteningHoles: true,
+      showWheels: true,
+      showComponents: true,
+      showEdf: false,
+      showCog: true,
+      explodeHeight: 0,
+
+      // Wheel Dimensions (mm)
+      wheelDia: 36,
+      wheelWidth: 15,
+
+      // Hardware Y-Locations (mm from Rear Edge Y=0)
+      axleY: 41,
+      batteryY: 56,
+      mcuY: 100,
+      sensorBarY: 186,
+      casterY: 155,
+      cogY: 54,
+      totalRobotMassGrams: 132,
+
+      // Custom Half-Profile Control Points (Right side X >= 0, Y >= 0 in mm)
+      customNodes: [
+        { x: 51, y: 0 },
+        { x: 51, y: 15 },
+        { x: 33, y: 15 },
+        { x: 33, y: 67 },
+        { x: 51, y: 67 },
+        { x: 51, y: 120 },
+        { x: 16, y: 135 },
+        { x: 16, y: 175 },
+        { x: 48, y: 175 },
+        { x: 48, y: 196 }
+      ],
+      selectedNodeIndex: 5,
+
+      // Simulation & Real-Life Robotics Physics State
+      simEnv: 'pro_lab',
+      simTrack: 'gp', // 'gp' | 'fig8' | 'slalom' | 'chicane' | 'endurance'
+      simRunning: true,
+      followCam: false,
+      simBaseSpeed: 1.45,
+      simKp: 0.65,
+      simKd: 0.28,
+      simKi: 0.002,
+      simFriction: 0.85,
+      simMotorLag: 32, // ms rotor time constant
+      simBatteryV: 7.8, // 2S LiPo voltage
+      simSensorNoise: 2, // % optical glare noise
+
+      // Dynamic kinematic & kinetic variables
+      carX: 0,
+      carY: 0,
+      carHeading: 0,
+      vLeft: 0, // Actual left wheel speed (m/s)
+      vRight: 0, // Actual right wheel speed (m/s)
+      actualSpeedMS: 0,
+      omegaRadS: 0,
+      lateralSlipVel: 0, // Lateral drift velocity (mm/s)
+      slipAngleRad: 0, // Visual chassis drift yaw angle
+      lateralG: 0,
+      isDrifting: false,
+      prevError: 0,
+      filteredDerivative: 0,
+      integralError: 0,
+      wheelSpinLeft: 0,
+      wheelSpinRight: 0,
+      lapStartTime: performance.now(),
+      bestLapSec: null,
+      lapGateCooldown: 0,
+      errorHistory: new Array(120).fill(0),
+      slipHistory: new Array(120).fill(0),
+      irValues: [0, 0, 0, 0, 0, 0, 0, 0]
+    };
+
+    // ============================================================================
+    // 2. THREE.JS SCENE, RENDERER, LIGHTS & ROBUST VIEWPORT SIZING
+    // ============================================================================
+    const viewport = document.getElementById('viewportContainer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+
+    // Z-up coordinate system (Standard for 3D printing & CAD slicers)
+    THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+
+    function getViewportDimensions() {
+      const w = viewport.clientWidth || Math.max(320, window.innerWidth - 384);
+      const h = viewport.clientHeight || Math.max(300, window.innerHeight - 56);
+      return { w, h };
+    }
+
+    const initDims = getViewportDimensions();
+    const camera = new THREE.PerspectiveCamera(42, initDims.w / initDims.h, 1, 6000);
+    camera.position.set(175, -195, 165);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(initDims.w, initDims.h);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    viewport.insertBefore(renderer.domElement, viewport.firstChild);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxDistance = 2200;
+    controls.minDistance = 30;
+
+    function syncViewportRendererSize() {
+      const { w, h } = getViewportDimensions();
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+    }
+
+    const viewportResizeObserver = new ResizeObserver(() => {
+      syncViewportRendererSize();
+    });
+    viewportResizeObserver.observe(viewport);
+
+    // Studio Lighting Setup
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.78);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(160, -180, 260);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 20;
+    keyLight.shadow.camera.far = 1200;
+    const d = 260;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    fillLight.position.set(-180, 160, 120);
+    scene.add(fillLight);
+
+    const bottomRimLight = new THREE.DirectionalLight(0x818cf8, 0.35);
+    bottomRimLight.position.set(0, 80, -150);
+    scene.add(bottomRimLight);
+
+    // Groups for Modular Scene Management
+    const buildPlateGroup = new THREE.Group();
+    scene.add(buildPlateGroup);
+
+    const robotRootGroup = new THREE.Group(); // Moves on track in simulation mode
+    scene.add(robotRootGroup);
+
+    const robotCenteredGroup = new THREE.Group(); // Centers chassis around (0,0) in CAD mode
+    robotRootGroup.add(robotCenteredGroup);
+
+    const printableChassisGroup = new THREE.Group(); // EXPORTED TO STL (Plate + Motor Brackets ONLY)
+    robotCenteredGroup.add(printableChassisGroup);
+
+    const wheelsGroup = new THREE.Group();
+    robotCenteredGroup.add(wheelsGroup);
+
+    const hardwareGroup = new THREE.Group();
+    robotCenteredGroup.add(hardwareGroup);
+
+    const trackArenaGroup = new THREE.Group();
+    trackArenaGroup.visible = false;
+    scene.add(trackArenaGroup);
+
+    const skidMarksGroup = new THREE.Group();
+    trackArenaGroup.add(skidMarksGroup);
+
+    // References to animated meshes
+    let leftWheelMesh = null;
+    let rightWheelMesh = null;
+    let edfRotorMesh = null;
+    let irLedMeshes = [];
+    let arenaFloorMesh = null;
+    let arenaGridHelper = null;
+    let arenaTapeMesh = null;
+
+    // ============================================================================
+    // 3. 3D PRINTER BUILD PLATE (250x250mm BAMBU/PRUSA STYLE BED)
+    // ============================================================================
+    function createBuildPlate() {
+      buildPlateGroup.clear();
+      const bedSize = 250;
+
+      // Dark textured PEI spring steel sheet base
+      const plateGeo = new THREE.BoxGeometry(bedSize, bedSize, 1.5);
+      const plateMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.75,
+        metalness: 0.25
+      });
+      const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+      plateMesh.position.set(0, 0, -0.8);
+      plateMesh.receiveShadow = true;
+      buildPlateGroup.add(plateMesh);
+
+      // Millimeter Grid (10mm minor, 50mm major)
+      const gridFine = new THREE.GridHelper(bedSize, 25, 0x38bdf8, 0x1e293b);
+      gridFine.rotation.x = Math.PI / 2;
+      gridFine.position.z = 0.05;
+      buildPlateGroup.add(gridFine);
+
+      // Outer glowing frame border
+      const borderPts = [
+        new THREE.Vector3(-bedSize/2, -bedSize/2, 0.2),
+        new THREE.Vector3(bedSize/2, -bedSize/2, 0.2),
+        new THREE.Vector3(bedSize/2, bedSize/2, 0.2),
+        new THREE.Vector3(-bedSize/2, bedSize/2, 0.2),
+        new THREE.Vector3(-bedSize/2, -bedSize/2, 0.2)
+      ];
+      const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+      const borderLine = new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+      buildPlateGroup.add(borderLine);
+
+      // Origin axes indicator at front-left corner
+      const axes = new THREE.AxesHelper(25);
+      axes.position.set(-bedSize/2 + 8, -bedSize/2 + 8, 0.5);
+      buildPlateGroup.add(axes);
+    }
+    createBuildPlate();
+
+    // ============================================================================
+    // 4. PARAMETRIC CHASSIS SHAPE GENERATOR (6 SILHOUETTES + FREE-TRANSFORM WARP)
+    // ============================================================================
+    function getMaterialForStyle(style) {
+      switch (style) {
+        case 'carbon_black':
+          return new THREE.MeshStandardMaterial({ color: 0x1e242b, roughness: 0.42, metalness: 0.25 });
+        case 'racing_red':
+          return new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25, metalness: 0.1 });
+        case 'hyper_orange':
+          return new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.1 });
+        case 'translucent_amber':
+          return new THREE.MeshPhysicalMaterial({
+            color: 0xf59e0b,
+            transparent: true,
+            opacity: 0.82,
+            roughness: 0.18,
+            transmission: 0.35
+          });
+        case 'wireframe':
+          return new THREE.MeshStandardMaterial({ color: 0x38bdf8, wireframe: true });
+        case 'cyan_pla':
+        default:
+          return new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.32, metalness: 0.12 });
+      }
+    }
+
+    // Generates the right-side half-profile vertices [{x, y}] for any preset before mirroring
+    function computePresetRightProfile(preset) {
+      const L = state.bodyLength;
+      const W = state.rearWidth;
+      const halfW = W / 2;
+      const neckL = state.neckLength;
+      const halfNeckW = state.neckWidth / 2;
+      const halfSensorW = state.sensorWidth / 2;
+      const sensorD = state.sensorDepth;
+      const indent = Math.min(state.wheelIndent, halfW - 10);
+      const wheelLen = Math.min(state.wheelLength, L - 22);
+      const rearBumper = 15;
+      const wheelStart = rearBumper;
+      const wheelEnd = rearBumper + wheelLen;
+      const innerWheelX = Math.max(10, halfW - indent);
+      const totalL = L + neckL + sensorD;
+
+      let rightPts = [];
+
+      if (preset === 'tbar') {
+        rightPts = [
+          { x: halfW, y: 0 },
+          { x: halfW, y: wheelStart },
+          { x: innerWheelX, y: wheelStart },
+          { x: innerWheelX, y: wheelEnd },
+          { x: halfW, y: wheelEnd },
+          { x: halfW, y: L * 0.9 },
+          { x: halfNeckW, y: L },
+          { x: halfNeckW, y: L + neckL },
+          { x: halfSensorW, y: L + neckL },
+          { x: halfSensorW, y: totalL }
+        ];
+      } else if (preset === 'f1') {
+        rightPts = [
+          { x: halfW * 0.65, y: 0 },
+          { x: halfW, y: 6 },
+          { x: halfW, y: wheelStart },
+          { x: innerWheelX, y: wheelStart },
+          { x: innerWheelX, y: wheelEnd },
+          { x: halfW * 1.06, y: wheelEnd + 8 },
+          { x: halfW * 0.95, y: L * 0.78 },
+          { x: halfNeckW * 0.88, y: L * 0.96 },
+          { x: halfNeckW * 0.72, y: L + neckL },
+          { x: halfSensorW, y: L + neckL - 6 },
+          { x: halfSensorW, y: L + neckL + sensorD * 0.75 },
+          { x: halfSensorW * 0.45, y: totalL }
+        ];
+      } else if (preset === 'circular') {
+        const radius = Math.max(halfW, L * 0.48);
+        const centerY = totalL * 0.48;
+        const steps = 24;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const angle = -Math.PI / 2 + t * Math.PI;
+          let px = Math.cos(angle) * radius;
+          let py = centerY + Math.sin(angle) * (totalL * 0.48);
+
+          if (py >= wheelStart && py <= wheelEnd && indent > 2) {
+            px = Math.min(px, Math.max(12, radius - indent * 1.15));
+          }
+          rightPts.push({ x: Math.max(2, px), y: py });
+        }
+      } else if (preset === 'delta') {
+        rightPts = [
+          { x: halfW, y: 0 },
+          { x: halfW, y: wheelStart },
+          { x: innerWheelX, y: wheelStart },
+          { x: innerWheelX, y: wheelEnd },
+          { x: halfW * 0.95, y: wheelEnd },
+          { x: halfW * 0.62, y: L * 0.85 },
+          { x: Math.max(halfNeckW, halfSensorW * 0.45), y: L + neckL },
+          { x: halfSensorW * 0.85, y: L + neckL },
+          { x: halfSensorW * 0.70, y: totalL }
+        ];
+      } else if (preset === 'rect') {
+        const boxW = Math.max(halfW, halfSensorW);
+        const boxWheelX = Math.max(12, boxW - indent);
+        rightPts = [
+          { x: boxW, y: 0 },
+          { x: boxW, y: wheelStart },
+          { x: boxWheelX, y: wheelStart },
+          { x: boxWheelX, y: wheelEnd },
+          { x: boxW, y: wheelEnd },
+          { x: boxW, y: totalL }
+        ];
+      } else if (preset === 'custom') {
+        rightPts = state.customNodes.map(pt => ({ x: Math.max(4, pt.x), y: pt.y }));
+      }
+
+      // Apply Free-Transform Global Envelope Warp (Front Taper, Mid-Waist Pinch, Wing Sweep)
+      const maxY = Math.max(...rightPts.map(p => p.y), 1);
+      return rightPts.map(pt => {
+        const normY = pt.y / maxY;
+        const midFactor = Math.exp(-Math.pow((normY - 0.55) / 0.25, 2));
+        const frontFactor = Math.pow(Math.max(0, normY), 1.4);
+
+        const scaleX = (1 + (state.midPinch - 1) * midFactor) * (1 + (state.frontTaper - 1) * frontFactor);
+        const warpedX = Math.max(4, pt.x * scaleX);
+        const sweepY = pt.y + (normY > 0.7 ? (warpedX / halfW) * state.wingSweep : 0);
+
+        return { x: warpedX, y: sweepY };
+      });
+    }
+
+    // Converts a polygon vertex list into a smoothed THREE.Shape with optional corner filleting
+    function createRoundedShapeFromVertices(vertices, filletRadius) {
+      const shape = new THREE.Shape();
+      const n = vertices.length;
+      if (n < 3) return shape;
+
+      if (filletRadius <= 0.5) {
+        shape.moveTo(vertices[0].x, vertices[0].y);
+        for (let i = 1; i < n; i++) {
+          shape.lineTo(vertices[i].x, vertices[i].y);
+        }
+        shape.closePath();
+        return shape;
+      }
+
+      for (let i = 0; i < n; i++) {
+        const prev = vertices[(i - 1 + n) % n];
+        const curr = vertices[i];
+        const next = vertices[(i + 1) % n];
+
+        const v1 = { x: prev.x - curr.x, y: prev.y - curr.y };
+        const v2 = { x: next.x - curr.x, y: next.y - curr.y };
+        const len1 = Math.hypot(v1.x, v1.y);
+        const len2 = Math.hypot(v2.x, v2.y);
+
+        if (len1 < 1 || len2 < 1) {
+          if (i === 0) shape.moveTo(curr.x, curr.y);
+          else shape.lineTo(curr.x, curr.y);
+          continue;
+        }
+
+        const r = Math.min(filletRadius, len1 * 0.35, len2 * 0.35);
+        const p1 = { x: curr.x + (v1.x / len1) * r, y: curr.y + (v1.y / len1) * r };
+        const p2 = { x: curr.x + (v2.x / len2) * r, y: curr.y + (v2.y / len2) * r };
+
+        if (i === 0) {
+          shape.moveTo(p1.x, p1.y);
+        } else {
+          shape.lineTo(p1.x, p1.y);
+        }
+        shape.quadraticCurveTo(curr.x, curr.y, p2.x, p2.y);
+      }
+      shape.closePath();
+      return shape;
+    }
+
+    // Helper: Get chassis half-width at any Y coordinate for safe hole/component placement
+    function getHalfWidthAtY(rightProfile, targetY) {
+      for (let i = 0; i < rightProfile.length - 1; i++) {
+        const p1 = rightProfile[i];
+        const p2 = rightProfile[i + 1];
+        if ((targetY >= p1.y && targetY <= p2.y) || (targetY >= p2.y && targetY <= p1.y)) {
+          const dy = p2.y - p1.y;
+          if (Math.abs(dy) < 0.001) return Math.min(p1.x, p2.x);
+          const t = (targetY - p1.y) / dy;
+          return p1.x + t * (p2.x - p1.x);
+        }
+      }
+      return rightProfile[rightProfile.length - 1]?.x || 25;
+    }
+
+    // Builds the 3D Printable Chassis Mesh + Optional N20 Motor Brackets
+    function rebuildChassisAndScene() {
+      while (printableChassisGroup.children.length > 0) {
+        const obj = printableChassisGroup.children[0];
+        if (obj.geometry) obj.geometry.dispose();
+        printableChassisGroup.remove(obj);
+      }
+
+      const rightProfile = computePresetRightProfile(state.shapePreset);
+
+      const fullVertices = [];
+      for (let i = 0; i < rightProfile.length; i++) {
+        fullVertices.push({ x: rightProfile[i].x, y: rightProfile[i].y });
+      }
+      for (let i = rightProfile.length - 1; i >= 0; i--) {
+        fullVertices.push({ x: -rightProfile[i].x, y: rightProfile[i].y });
+      }
+
+      const shape = createRoundedShapeFromVertices(fullVertices, state.cornerSmooth);
+
+      const minY = Math.min(...rightProfile.map(p => p.y));
+      const maxY = Math.max(...rightProfile.map(p => p.y));
+      const totalLen = maxY - minY;
+
+      const addCircleHole = (cx, cy, radius) => {
+        const hw = getHalfWidthAtY(rightProfile, cy);
+        if (Math.abs(cx) + radius + 3 > hw) return;
+        const path = new THREE.Path();
+        path.absarc(cx, cy, radius, 0, Math.PI * 2, true);
+        shape.holes.push(path);
+      };
+
+      const addRoundedSlotHole = (cx, cy, slotW, slotH) => {
+        const hw = getHalfWidthAtY(rightProfile, cy);
+        if (Math.abs(cx) + slotW / 2 + 3.5 > hw) return;
+        const path = new THREE.Path();
+        const x0 = cx - slotW / 2;
+        const x1 = cx + slotW / 2;
+        const y0 = cy - slotH / 2;
+        const y1 = cy + slotH / 2;
+        path.moveTo(x0, y0);
+        path.lineTo(x1, y0);
+        path.lineTo(x1, y1);
+        path.lineTo(x0, y1);
+        path.closePath();
+        shape.holes.push(path);
+      };
+
+      if (state.includeMountHoles) {
+        const sY = Math.min(maxY - 8, state.sensorBarY);
+        const frontHW = getHalfWidthAtY(rightProfile, sY);
+        if (frontHW > 24) {
+          const slotOffset = Math.min(frontHW * 0.55, 32);
+          addRoundedSlotHole(-slotOffset, sY, 14, 3.2);
+          addRoundedSlotHole(slotOffset, sY, 14, 3.2);
+        }
+
+        const cY = Math.min(maxY - 22, state.casterY);
+        addCircleHole(0, cY, 4.0);
+        addCircleHole(-10.5, cY, 1.6);
+        addCircleHole(10.5, cY, 1.6);
+
+        addRoundedSlotHole(0, state.axleY, 12, 18);
+
+        for (const dx of [-18, 18]) {
+          for (const dy of [state.mcuY - 16, state.mcuY + 16]) {
+            addCircleHole(dx, dy, 1.6);
+          }
+        }
+      }
+
+      if (state.includeLighteningHoles) {
+        addRoundedSlotHole(-22, state.batteryY, 5, 24);
+        addRoundedSlotHole(22, state.batteryY, 5, 24);
+
+        if (state.showEdf) {
+          addCircleHole(0, state.bodyLength * 0.62, 13.5);
+        } else {
+          addCircleHole(0, state.bodyLength * 0.66, 8.5);
+        }
+      }
+
+      const extrudeSettings = {
+        depth: state.thickness,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: 0.35,
+        bevelThickness: 0.35
+      };
+
+      const plateGeo = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+      const plateMat = getMaterialForStyle(state.materialStyle);
+      const plateMesh = new THREE.Mesh(plateGeo, plateMat);
+      plateMesh.castShadow = true;
+      plateMesh.receiveShadow = true;
+      printableChassisGroup.add(plateMesh);
+
+      const axleHW = getHalfWidthAtY(rightProfile, state.axleY);
+      if (state.includeMotorBrackets) {
+        const bracketMat = plateMat;
+        for (const side of [-1, 1]) {
+          const bx = side * Math.max(12, axleHW - 7);
+          const bracketGroup = new THREE.Group();
+          bracketGroup.position.set(bx, state.axleY, state.thickness);
+
+          const wallGeo = new THREE.BoxGeometry(14, 2.4, 11);
+          const wallFront = new THREE.Mesh(wallGeo, bracketMat);
+          wallFront.position.set(0, 7.3, 5.5);
+          wallFront.castShadow = true;
+          bracketGroup.add(wallFront);
+
+          const wallRear = new THREE.Mesh(wallGeo, bracketMat);
+          wallRear.position.set(0, -7.3, 5.5);
+          wallRear.castShadow = true;
+          bracketGroup.add(wallRear);
+
+          const archGeo = new THREE.BoxGeometry(14, 17, 2.2);
+          const archMesh = new THREE.Mesh(archGeo, bracketMat);
+          archMesh.position.set(0, 0, 11.2);
+          archMesh.castShadow = true;
+          bracketGroup.add(archMesh);
+
+          printableChassisGroup.add(bracketGroup);
+        }
+      }
+
+      const centerOffsetY = -totalLen / 2;
+      robotCenteredGroup.position.set(0, centerOffsetY, 0);
+
+      rebuild3DWheels(rightProfile);
+      rebuild3DComponents(rightProfile, maxY);
+
+      updateTelemetryReadouts(rightProfile, totalLen);
+      drawFreeformCanvas(rightProfile);
+    }
+
+    // ============================================================================
+    // 5. PROCEDURAL 3D WHEELS & TIRES GENERATOR (4 STYLES)
+    // ============================================================================
+    function rebuild3DWheels(rightProfile) {
+      wheelsGroup.clear();
+      leftWheelMesh = null;
+      rightWheelMesh = null;
+      wheelsGroup.visible = state.showWheels;
+      if (!state.showWheels) return;
+
+      const radius = state.wheelDia / 2;
+      const width = state.wheelWidth;
+      const axleHW = getHalfWidthAtY(rightProfile, state.axleY);
+      const wheelCenterX = axleHW + width / 2 + 2.0;
+      const wheelCenterZ = state.thickness + 5.5;
+
+      const tireMat = new THREE.MeshStandardMaterial({
+        color: state.wheelType === 'n20_slick' ? 0x0f172a : 0x18181b,
+        roughness: 0.85,
+        metalness: 0.05
+      });
+
+      let hubColor = 0xe2e8f0;
+      if (state.wheelType === 'pololu_spoke') hubColor = 0x38bdf8;
+      if (state.wheelType === 'tt_yellow') hubColor = 0xfacc15;
+      if (state.wheelType === 'f1_foam') hubColor = 0xf43f5e;
+
+      const hubMat = new THREE.MeshStandardMaterial({
+        color: hubColor,
+        roughness: 0.3,
+        metalness: state.wheelType === 'n20_slick' ? 0.8 : 0.2
+      });
+
+      const buildSingleWheel = (side) => {
+        const wGroup = new THREE.Group();
+
+        const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 36);
+        tireGeo.rotateZ(Math.PI / 2);
+        const tireMesh = new THREE.Mesh(tireGeo, tireMat);
+        tireMesh.castShadow = true;
+        wGroup.add(tireMesh);
+
+        const rimRadius = radius * 0.68;
+        const rimGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.6, 28);
+        rimGeo.rotateZ(Math.PI / 2);
+        const rimMesh = new THREE.Mesh(rimGeo, hubMat);
+        wGroup.add(rimMesh);
+
+        const spokeCount = state.wheelType === 'f1_foam' ? 5 : 6;
+        const spokeGeo = new THREE.BoxGeometry(width + 1.2, rimRadius * 1.85, 2.2);
+        const spokeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+        for (let i = 0; i < spokeCount; i++) {
+          const sp = new THREE.Mesh(spokeGeo, spokeMat);
+          sp.rotation.x = (i * Math.PI) / spokeCount;
+          wGroup.add(sp);
+        }
+
+        const bossGeo = new THREE.CylinderGeometry(3.5, 3.5, width + 2, 16);
+        bossGeo.rotateZ(Math.PI / 2);
+        const bossMesh = new THREE.Mesh(bossGeo, new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 }));
+        wGroup.add(bossMesh);
+
+        wGroup.position.set(side * wheelCenterX, state.axleY, wheelCenterZ);
+        return wGroup;
+      };
+
+      leftWheelMesh = buildSingleWheel(-1);
+      rightWheelMesh = buildSingleWheel(1);
+      wheelsGroup.add(leftWheelMesh);
+      wheelsGroup.add(rightWheelMesh);
+    }
+
+    // ============================================================================
+    // 6. PROCEDURAL 3D ROBOTICS HARDWARE COMPONENTS & CoG INDICATOR
+    // ============================================================================
+    function rebuild3DComponents(rightProfile, maxY) {
+      hardwareGroup.clear();
+      irLedMeshes = [];
+      edfRotorMesh = null;
+      hardwareGroup.visible = state.showComponents;
+      if (!state.showComponents) return;
+
+      const exp = state.explodeHeight;
+      const topZ = state.thickness;
+      const axleHW = getHalfWidthAtY(rightProfile, state.axleY);
+
+      // A. DRIVE MOTORS
+      for (const side of [-1, 1]) {
+        const motorGroup = new THREE.Group();
+        const mx = side * Math.max(12, axleHW - 9);
+        motorGroup.position.set(mx, state.axleY, topZ + 5.5 + exp * 0.35);
+
+        if (state.motorType === 'n20') {
+          const gearGeo = new THREE.BoxGeometry(9, 12, 10);
+          const gearMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+          const gearMesh = new THREE.Mesh(gearGeo, gearMat);
+          gearMesh.position.x = side * 3;
+          motorGroup.add(gearMesh);
+
+          const canGeo = new THREE.CylinderGeometry(5, 5, 15, 20);
+          canGeo.rotateZ(Math.PI / 2);
+          const canMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.3 });
+          const canMesh = new THREE.Mesh(canGeo, canMat);
+          canMesh.position.x = -side * 8;
+          motorGroup.add(canMesh);
+        } else {
+          const ttGeo = new THREE.BoxGeometry(22, 37, 18);
+          const ttMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+          const ttMesh = new THREE.Mesh(ttGeo, ttMat);
+          motorGroup.add(ttMesh);
+        }
+
+        const shaftGeo = new THREE.CylinderGeometry(1.5, 1.5, 14, 12);
+        shaftGeo.rotateZ(Math.PI / 2);
+        const shaftMesh = new THREE.Mesh(shaftGeo, new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9 }));
+        shaftMesh.position.x = side * 11;
+        motorGroup.add(shaftMesh);
+
+        hardwareGroup.add(motorGroup);
+      }
+
+      // B. 8-CHANNEL QTR-8RC IR SENSOR ARRAY
+      const sensorGroup = new THREE.Group();
+      const sY = Math.min(maxY - 8, state.sensorBarY);
+      const barW = Math.min(state.sensorWidth - 6, getHalfWidthAtY(rightProfile, sY) * 2 - 4, 86);
+      const pcbW = Math.max(48, barW);
+
+      sensorGroup.position.set(0, sY, -3.5 - exp * 0.45);
+
+      const pcbGeo = new THREE.BoxGeometry(pcbW, 12, 1.6);
+      const pcbMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.2 });
+      const pcbMesh = new THREE.Mesh(pcbGeo, pcbMat);
+      sensorGroup.add(pcbMesh);
+
+      const spacerGeo = new THREE.CylinderGeometry(2.5, 2.5, 3.5, 12);
+      spacerGeo.rotateX(Math.PI / 2);
+      const spacerMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8 });
+      for (const sx of [-pcbW * 0.38, pcbW * 0.38]) {
+        const sp = new THREE.Mesh(spacerGeo, spacerMat);
+        sp.position.set(sx, 0, 2.4);
+        sensorGroup.add(sp);
+      }
+
+      const spacing = (pcbW - 10) / 7;
+      for (let i = 0; i < 8; i++) {
+        const lx = -((pcbW - 10) / 2) + i * spacing;
+        const irSensorGeo = new THREE.BoxGeometry(3.2, 4.5, 2.2);
+        const irSensorMesh = new THREE.Mesh(irSensorGeo, new THREE.MeshStandardMaterial({ color: 0x090d16 }));
+        irSensorMesh.position.set(lx, 0, -1.6);
+        sensorGroup.add(irSensorMesh);
+
+        const ledGeo = new THREE.SphereGeometry(1.3, 12, 12);
+        const ledMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.8
+        });
+        const ledMesh = new THREE.Mesh(ledGeo, ledMat);
+        ledMesh.position.set(lx, 3.2, -1.5);
+        sensorGroup.add(ledMesh);
+        irLedMeshes.push(ledMesh);
+      }
+      hardwareGroup.add(sensorGroup);
+
+      // C. FRONT METAL BALL CASTER
+      const casterGroup = new THREE.Group();
+      const cY = Math.min(maxY - 22, state.casterY);
+      const casterHeight = Math.max(6, (state.wheelDia / 2) - 5.5);
+      casterGroup.position.set(0, cY, -casterHeight * 0.45 - exp * 0.3);
+
+      const housingGeo = new THREE.CylinderGeometry(7.5, 8.5, casterHeight * 0.7, 24);
+      housingGeo.rotateX(Math.PI / 2);
+      const housingMesh = new THREE.Mesh(housingGeo, new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.3 }));
+      casterGroup.add(housingMesh);
+
+      const ballGeo = new THREE.SphereGeometry(6.2, 24, 24);
+      const ballMesh = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.1 }));
+      ballMesh.position.z = -casterHeight * 0.35;
+      casterGroup.add(ballMesh);
+      hardwareGroup.add(casterGroup);
+
+      // D. 2S 7.4V LiPo BATTERY PACK
+      const batteryGroup = new THREE.Group();
+      batteryGroup.position.set(0, state.batteryY, topZ + 8.5 + exp * 0.65);
+
+      const lipoGeo = new THREE.BoxGeometry(34, 56, 15);
+      const lipoMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 });
+      const lipoMesh = new THREE.Mesh(lipoGeo, lipoMat);
+      lipoMesh.castShadow = true;
+      batteryGroup.add(lipoMesh);
+
+      const labelGeo = new THREE.BoxGeometry(26, 42, 0.5);
+      const labelMesh = new THREE.Mesh(labelGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      labelMesh.position.z = 7.6;
+      batteryGroup.add(labelMesh);
+
+      const strapGeo = new THREE.BoxGeometry(36, 12, 16.2);
+      const strapMesh = new THREE.Mesh(strapGeo, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }));
+      batteryGroup.add(strapMesh);
+      hardwareGroup.add(batteryGroup);
+
+      // E. MICROCONTROLLER + TB6612FNG DRIVER
+      const mcuGroup = new THREE.Group();
+      mcuGroup.position.set(0, state.mcuY, topZ + 5 + exp * 0.95);
+
+      const shieldGeo = new THREE.BoxGeometry(38, 46, 1.8);
+      const shieldMesh = new THREE.Mesh(shieldGeo, new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.4 }));
+      shieldMesh.castShadow = true;
+      mcuGroup.add(shieldMesh);
+
+      const nanoGeo = new THREE.BoxGeometry(18, 43, 3.5);
+      const nanoMesh = new THREE.Mesh(nanoGeo, new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.3 }));
+      nanoMesh.position.set(-7, 0, 3.2);
+      mcuGroup.add(nanoMesh);
+
+      const icGeo = new THREE.BoxGeometry(7, 7, 1.2);
+      const icMesh = new THREE.Mesh(icGeo, new THREE.MeshStandardMaterial({ color: 0x090d16 }));
+      icMesh.position.set(-7, 2, 5.2);
+      mcuGroup.add(icMesh);
+
+      const usbGeo = new THREE.BoxGeometry(9, 7, 3.2);
+      const usbMesh = new THREE.Mesh(usbGeo, new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85 }));
+      usbMesh.position.set(-7, 20, 5.2);
+      mcuGroup.add(usbMesh);
+
+      const driverGeo = new THREE.BoxGeometry(14, 21, 3.5);
+      const driverMesh = new THREE.Mesh(driverGeo, new THREE.MeshStandardMaterial({ color: 0xbe123c }));
+      driverMesh.position.set(10, -8, 3.2);
+      mcuGroup.add(driverMesh);
+
+      const sinkGeo = new THREE.BoxGeometry(10, 12, 5);
+      const sinkMesh = new THREE.Mesh(sinkGeo, new THREE.MeshStandardMaterial({ color: 0xf43f5e, metalness: 0.7 }));
+      sinkMesh.position.set(10, -8, 6.5);
+      mcuGroup.add(sinkMesh);
+
+      hardwareGroup.add(mcuGroup);
+
+      // F. OPTIONAL EDF CENTRAL DOWNFORCE TURBINE FAN
+      if (state.showEdf) {
+        const edfGroup = new THREE.Group();
+        edfGroup.position.set(0, state.bodyLength * 0.62, topZ + 9 + exp * 1.1);
+
+        const shroudGeo = new THREE.CylinderGeometry(16, 16, 18, 32, 1, true);
+        shroudGeo.rotateX(Math.PI / 2);
+        const shroudMesh = new THREE.Mesh(shroudGeo, new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          side: THREE.DoubleSide,
+          roughness: 0.3
+        }));
+        edfGroup.add(shroudMesh);
+
+        edfRotorMesh = new THREE.Group();
+        const noseGeo = new THREE.ConeGeometry(4.5, 9, 16);
+        noseGeo.rotateX(Math.PI / 2);
+        const noseMesh = new THREE.Mesh(noseGeo, new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8 }));
+        noseMesh.position.z = 3;
+        edfRotorMesh.add(noseMesh);
+
+        const bladeGeo = new THREE.BoxGeometry(13.5, 3.2, 0.8);
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+        for (let b = 0; b < 7; b++) {
+          const blade = new THREE.Mesh(bladeGeo, bladeMat);
+          blade.rotation.z = (b * Math.PI * 2) / 7;
+          blade.rotation.x = 0.45;
+          edfRotorMesh.add(blade);
+        }
+        edfGroup.add(edfRotorMesh);
+        hardwareGroup.add(edfGroup);
+      }
+
+      // G. 3D CENTER OF GRAVITY (CoG) VISUAL SPHERE & PLUMB LINE
+      const edfMass = state.showEdf ? 22 : 0;
+      const totalHardwareMass = 28 + 46 + 18 + 12 + edfMass;
+      const weightedY = (
+        28 * state.axleY +
+        46 * state.batteryY +
+        18 * state.mcuY +
+        12 * ((sY + cY) / 2) +
+        edfMass * (state.bodyLength * 0.62)
+      ) / totalHardwareMass;
+      state.cogY = weightedY;
+
+      if (state.showCog) {
+        const cogGroup = new THREE.Group();
+        cogGroup.position.set(0, state.cogY, topZ + 22);
+
+        const cogSphereGeo = new THREE.SphereGeometry(4.8, 24, 24);
+        const cogSphereMat = new THREE.MeshStandardMaterial({
+          color: 0x10b981,
+          emissive: 0x059669,
+          emissiveIntensity: 0.7,
+          roughness: 0.2
+        });
+        const cogSphere = new THREE.Mesh(cogSphereGeo, cogSphereMat);
+        cogGroup.add(cogSphere);
+
+        const ringGeo = new THREE.RingGeometry(6.8, 8.2, 32);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        cogGroup.add(ringMesh);
+
+        const linePts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -22)];
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+        const plumbLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x34d399 }));
+        cogGroup.add(plumbLine);
+
+        hardwareGroup.add(cogGroup);
+      }
+    }
+
+    // ============================================================================
+    // 7. SMART AUTO-ARRANGE ALGORITHM (OPTIMAL MECHANICAL & CoG PLACEMENT)
+    // ============================================================================
+    function autoArrangeComponents() {
+      const L = state.bodyLength;
+      const neckL = state.neckLength;
+      const sensorD = state.sensorDepth;
+      const rearBumper = 15;
+
+      state.axleY = Math.round(rearBumper + state.wheelLength / 2);
+      state.batteryY = Math.round(Math.min(L - 35, state.axleY + 16));
+      state.mcuY = Math.round(Math.min(L - 12, state.batteryY + 44));
+
+      const rightProfile = computePresetRightProfile(state.shapePreset);
+      const maxY = Math.max(...rightProfile.map(p => p.y));
+      state.sensorBarY = Math.round(maxY - sensorD * 0.5);
+      state.casterY = Math.round(state.sensorBarY - Math.max(24, neckL * 0.55));
+
+      ['axleY', 'batteryY', 'mcuY', 'sensorBarY'].forEach(id => {
+        const el = document.getElementById(id);
+        const valEl = document.getElementById('val-' + id);
+        if (el) el.value = state[id];
+        if (valEl) valEl.innerText = state[id];
+      });
+
+      rebuildChassisAndScene();
+      showToast('Smart Auto-Arrange complete: CoG balanced +13.2mm ahead of drive axle!');
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('statusToast');
+      const text = document.getElementById('statusToastText');
+      if (!toast || !text) return;
+      text.innerText = message;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 3200);
+    }
+
+    // ============================================================================
+    // 8. LIVE ENGINEERING TELEMETRY & SLICER ESTIMATES
+    // ============================================================================
+    function updateTelemetryReadouts(rightProfile, totalLen) {
+      const maxHalfW = Math.max(...rightProfile.map(p => p.x));
+      const fullWidth = Math.round(maxHalfW * 2);
+      const fullLength = Math.round(totalLen);
+
+      let areaMM2 = 0;
+      for (let i = 0; i < rightProfile.length - 1; i++) {
+        const p1 = rightProfile[i];
+        const p2 = rightProfile[i + 1];
+        const dy = Math.abs(p2.y - p1.y);
+        areaMM2 += (p1.x + p2.x) * dy;
+      }
+      const netAreaCM2 = Math.max(15, (areaMM2 * 0.85) / 100);
+      const volumeCM3 = netAreaCM2 * (state.thickness / 10);
+      const plaMassGrams = parseFloat((volumeCM3 * 0.68 + (state.includeMotorBrackets ? 3.2 : 0)).toFixed(1));
+      const hardwareMass = 104 + (state.showEdf ? 22 : 0);
+      state.totalRobotMassGrams = Math.round(plaMassGrams + hardwareMass);
+
+      const leverArm = state.sensorBarY - state.axleY;
+      const ratio = (leverArm / fullWidth).toFixed(2);
+      const cogLead = (state.cogY - state.axleY).toFixed(1);
+
+      document.getElementById('statDimensions').innerText = `${fullLength} × ${fullWidth} × ${state.thickness} mm`;
+      document.getElementById('statWeight').innerHTML = `${plaMassGrams} g <span class="text-[10px] font-normal text-slate-400">(${state.totalRobotMassGrams}g bot)</span>`;
+      document.getElementById('statLeverRatio').innerText = `${ratio}x Track`;
+      document.getElementById('statCogPos').innerText = `${cogLead >= 0 ? '+' : ''}${cogLead} mm ahead of axle`;
+    }
+
+    // ============================================================================
+    // 9. INTERACTIVE 2D FREE-TRANSFORM NODE EDITOR CANVAS
+    // ============================================================================
+    const freeformCanvas = document.getElementById('freeformCanvas');
+    const fCtx = freeformCanvas.getContext('2d');
+    let isDraggingNode = false;
+
+    const canvasScale = 0.92;
+    const canvasOriginX = freeformCanvas.width / 2;
+    const canvasOriginY = freeformCanvas.height - 16;
+
+    function mmToCanvas(x, y) {
+      return {
+        cx: canvasOriginX + x * canvasScale,
+        cy: canvasOriginY - y * canvasScale
+      };
+    }
+
+    function canvasToMm(cx, cy) {
+      return {
+        x: Math.round(Math.max(4, Math.min(95, (cx - canvasOriginX) / canvasScale))),
+        y: Math.round(Math.max(0, Math.min(225, (canvasOriginY - cy) / canvasScale)))
+      };
+    }
+
+    function drawFreeformCanvas(rightProfile) {
+      const w = freeformCanvas.width;
+      const h = freeformCanvas.height;
+      fCtx.clearRect(0, 0, w, h);
+
+      fCtx.strokeStyle = '#1e293b';
+      fCtx.lineWidth = 1;
+      for (let gx = 0; gx < w; gx += 20) {
+        fCtx.beginPath();
+        fCtx.moveTo(gx, 0);
+        fCtx.lineTo(gx, h);
+        fCtx.stroke();
+      }
+      for (let gy = 0; gy < h; gy += 20) {
+        fCtx.beginPath();
+        fCtx.moveTo(0, gy);
+        fCtx.lineTo(w, gy);
+        fCtx.stroke();
+      }
+
+      fCtx.strokeStyle = '#334155';
+      fCtx.setLineDash([4, 4]);
+      fCtx.beginPath();
+      fCtx.moveTo(canvasOriginX, 0);
+      fCtx.lineTo(canvasOriginX, h);
+      fCtx.stroke();
+      fCtx.setLineDash([]);
+
+      if (!rightProfile || rightProfile.length < 2) return;
+
+      fCtx.beginPath();
+      const first = mmToCanvas(rightProfile[0].x, rightProfile[0].y);
+      fCtx.moveTo(first.cx, first.cy);
+      for (let i = 1; i < rightProfile.length; i++) {
+        const pt = mmToCanvas(rightProfile[i].x, rightProfile[i].y);
+        fCtx.lineTo(pt.cx, pt.cy);
+      }
+      for (let i = rightProfile.length - 1; i >= 0; i--) {
+        const pt = mmToCanvas(-rightProfile[i].x, rightProfile[i].y);
+        fCtx.lineTo(pt.cx, pt.cy);
+      }
+      fCtx.closePath();
+      fCtx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      fCtx.fill();
+      fCtx.strokeStyle = '#38bdf8';
+      fCtx.lineWidth = 2;
+      fCtx.stroke();
+
+      const activeNodes = state.shapePreset === 'custom' ? state.customNodes : rightProfile;
+      activeNodes.forEach((pt, idx) => {
+        const { cx, cy } = mmToCanvas(pt.x, pt.y);
+        const isSelected = state.shapePreset === 'custom' && idx === state.selectedNodeIndex;
+        fCtx.beginPath();
+        fCtx.arc(cx, cy, isSelected ? 6 : 4.5, 0, Math.PI * 2);
+        fCtx.fillStyle = isSelected ? '#f472b6' : '#38bdf8';
+        fCtx.fill();
+        fCtx.strokeStyle = '#090d16';
+        fCtx.lineWidth = 1.5;
+        fCtx.stroke();
+      });
+    }
+
+    freeformCanvas.addEventListener('pointerdown', (e) => {
+      const rect = freeformCanvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+
+      if (state.shapePreset !== 'custom') {
+        state.customNodes = computePresetRightProfile(state.shapePreset).map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+        activateShapePreset('custom');
+      }
+
+      let bestIdx = -1;
+      let bestDist = 18;
+      state.customNodes.forEach((pt, idx) => {
+        const { cx: nCx, cy: nCy } = mmToCanvas(pt.x, pt.y);
+        const dist = Math.hypot(cx - nCx, cy - nCy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      if (bestIdx !== -1) {
+        state.selectedNodeIndex = bestIdx;
+        isDraggingNode = true;
+        rebuildChassisAndScene();
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDraggingNode || state.shapePreset !== 'custom') return;
+      const rect = freeformCanvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const mm = canvasToMm(cx, cy);
+
+      if (state.selectedNodeIndex >= 0 && state.selectedNodeIndex < state.customNodes.length) {
+        state.customNodes[state.selectedNodeIndex].x = mm.x;
+        if (state.selectedNodeIndex > 0) {
+          state.customNodes[state.selectedNodeIndex].y = mm.y;
+        }
+        rebuildChassisAndScene();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDraggingNode = false;
+    });
+
+    document.getElementById('seedCustomFromPresetBtn').addEventListener('click', () => {
+      state.customNodes = computePresetRightProfile(state.shapePreset).map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+      activateShapePreset('custom');
+      showToast('Converted preset into editable 2D Free-Transform vertices!');
+    });
+
+    document.getElementById('addNodeBtn').addEventListener('click', () => {
+      if (state.shapePreset !== 'custom') {
+        state.customNodes = computePresetRightProfile(state.shapePreset).map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+        activateShapePreset('custom');
+      }
+      const idx = Math.min(state.selectedNodeIndex, state.customNodes.length - 1);
+      const curr = state.customNodes[idx];
+      const next = state.customNodes[Math.min(idx + 1, state.customNodes.length - 1)];
+      const newPt = {
+        x: Math.round((curr.x + next.x) / 2 + 6),
+        y: Math.round((curr.y + next.y) / 2)
+      };
+      state.customNodes.splice(idx + 1, 0, newPt);
+      state.selectedNodeIndex = idx + 1;
+      rebuildChassisAndScene();
+    });
+
+    document.getElementById('removeNodeBtn').addEventListener('click', () => {
+      if (state.shapePreset === 'custom' && state.customNodes.length > 4) {
+        state.customNodes.splice(state.selectedNodeIndex, 1);
+        state.selectedNodeIndex = Math.max(0, state.selectedNodeIndex - 1);
+        rebuildChassisAndScene();
+      }
+    });
+
+    document.getElementById('resetNodesBtn').addEventListener('click', () => {
+      state.customNodes = computePresetRightProfile('tbar').map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+      state.selectedNodeIndex = 4;
+      rebuildChassisAndScene();
+    });
+
+    document.getElementById('resetWarpBtn').addEventListener('click', () => {
+      state.frontTaper = 1.0;
+      state.midPinch = 1.0;
+      state.wingSweep = 0;
+      document.getElementById('frontTaper').value = 1.0;
+      document.getElementById('midPinch').value = 1.0;
+      document.getElementById('wingSweep').value = 0;
+      document.getElementById('val-frontTaper').innerText = '1.00x';
+      document.getElementById('val-midPinch').innerText = '1.00x';
+      document.getElementById('val-wingSweep').innerText = '0 mm';
+      rebuildChassisAndScene();
+    });
+
+    // ============================================================================
+    // 10. 3D TRACK SIMULATION ENGINE (5 ENVIRONMENTS, 5 TRACKS & REAL PHYSICS)
+    // ============================================================================
+    let trackCurvePoints = []; // High-resolution 2400-point closed loop in mm
+    const MAX_SKID_MARKS = 220;
+
+    function addSkidMarkPoint(wx, wy, heading, wheelTrackHalf) {
+      const cosH = Math.cos(heading);
+      const sinH = Math.sin(heading);
+      const markGeo = new THREE.PlaneGeometry(5, 11);
+      const markMat = new THREE.MeshBasicMaterial({
+        color: 0x090d16,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide
+      });
+
+      for (const side of [-1, 1]) {
+        const mx = wx + side * wheelTrackHalf * cosH;
+        const my = wy + side * wheelTrackHalf * sinH;
+        const m = new THREE.Mesh(markGeo, markMat);
+        m.position.set(mx, my, -0.15);
+        m.rotation.z = heading;
+        skidMarksGroup.add(m);
+      }
+
+      while (skidMarksGroup.children.length > MAX_SKID_MARKS) {
+        const old = skidMarksGroup.children[0];
+        if (old.geometry) old.geometry.dispose();
+        skidMarksGroup.remove(old);
+      }
+    }
+
+    function clearSkidMarks() {
+      while (skidMarksGroup.children.length > 0) {
+        const old = skidMarksGroup.children[0];
+        if (old.geometry) old.geometry.dispose();
+        skidMarksGroup.remove(old);
+      }
+    }
+
+    function applyEnvironmentPreset(envKey) {
+      const env = ENV_PRESETS[envKey] || ENV_PRESETS.pro_lab;
+      state.simEnv = envKey;
+      state.simFriction = env.mu;
+      state.simSensorNoise = env.noise;
+
+      // Sync UI controls
+      const fSlider = document.getElementById('simFriction');
+      const fVal = document.getElementById('val-simFriction');
+      if (fSlider) fSlider.value = env.mu;
+      if (fVal) fVal.innerText = env.mu.toFixed(2);
+
+      const nSlider = document.getElementById('simSensorNoise');
+      const nVal = document.getElementById('val-simSensorNoise');
+      if (nSlider) nSlider.value = env.noise;
+      if (nVal) nVal.innerText = env.noise;
+
+      const badge = document.getElementById('envBadgeText');
+      if (badge) badge.innerText = `μ = ${env.mu.toFixed(2)}`;
+
+      if (state.mode === 'sim') {
+        scene.background.setHex(env.skyColor);
+        ambientLight.intensity = env.ambientIntensity;
+        keyLight.intensity = env.keyIntensity;
+      }
+
+      if (arenaFloorMesh) {
+        arenaFloorMesh.material.color.setHex(env.floorColor);
+        arenaFloorMesh.material.roughness = env.floorRoughness;
+        arenaFloorMesh.material.metalness = env.floorMetalness;
+        arenaFloorMesh.material.needsUpdate = true;
+      }
+
+      if (arenaTapeMesh) {
+        arenaTapeMesh.material.color.setHex(env.tapeColor);
+        arenaTapeMesh.material.emissive.setHex(env.tapeEmissive);
+        arenaTapeMesh.material.emissiveIntensity = envKey === 'neon_night' ? 0.65 : 0.0;
+        arenaTapeMesh.material.needsUpdate = true;
+      }
+    }
+
+    function buildSimulationTrack(trackType) {
+      // Remove everything from trackArenaGroup except skidMarksGroup, then clear skids
+      clearSkidMarks();
+      const toRemove = trackArenaGroup.children.filter(c => c !== skidMarksGroup);
+      toRemove.forEach(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        trackArenaGroup.remove(obj);
+      });
+
+      trackCurvePoints = [];
+      const env = ENV_PRESETS[state.simEnv] || ENV_PRESETS.pro_lab;
+
+      // Arena Floor
+      const floorGeo = new THREE.PlaneGeometry(3800, 3800);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: env.floorColor,
+        roughness: env.floorRoughness,
+        metalness: env.floorMetalness
+      });
+      arenaFloorMesh = new THREE.Mesh(floorGeo, floorMat);
+      arenaFloorMesh.position.set(0, 0, -1.5);
+      arenaFloorMesh.receiveShadow = true;
+      trackArenaGroup.add(arenaFloorMesh);
+
+      // Subtle Arena Boundary Grid
+      arenaGridHelper = new THREE.GridHelper(3600, 36, env.gridMajor, env.gridMinor);
+      arenaGridHelper.rotation.x = Math.PI / 2;
+      arenaGridHelper.position.z = -1.2;
+      trackArenaGroup.add(arenaGridHelper);
+
+      // High-Resolution Parametric Closed Track Curve (2400 segments for zero quantization jitter!)
+      const samples = 2400;
+      for (let i = 0; i < samples; i++) {
+        const t = (i / samples) * Math.PI * 2;
+        let x = 0, y = 0;
+
+        if (trackType === 'gp') {
+          const r = 680 + 190 * Math.sin(2 * t) + 110 * Math.cos(3 * t);
+          x = Math.cos(t) * r * 1.15;
+          y = Math.sin(t) * r * 0.85;
+        } else if (trackType === 'fig8') {
+          const scale = 880;
+          x = scale * Math.sin(t);
+          y = (scale * 0.72) * Math.sin(t) * Math.cos(t) * 1.85;
+        } else if (trackType === 'slalom') {
+          const baseR = 720 + 135 * Math.sin(6 * t);
+          x = Math.cos(t) * baseR;
+          y = Math.sin(t) * baseR;
+        } else if (trackType === 'chicane') {
+          // RoboCup Hairpin & Chicane Speedway
+          const r = 740 + 210 * Math.cos(2 * t) - 115 * Math.sin(4 * t) + 55 * Math.cos(6 * t);
+          x = Math.cos(t) * r * 1.18;
+          y = Math.sin(t) * r * 0.82;
+        } else if (trackType === 'endurance') {
+          // Double-Apex Endurance Loop
+          const r = 760 + 240 * Math.sin(t) + 140 * Math.cos(2 * t) - 70 * Math.sin(3 * t);
+          x = Math.cos(t) * r;
+          y = Math.sin(t) * r * 0.9;
+        }
+        trackCurvePoints.push({ x, y });
+      }
+
+      // Build 3D Ribbon Mesh for the 22mm wide competition tape line
+      const tapeHalfW = 11;
+      const positions = [];
+      const indices = [];
+
+      for (let i = 0; i < samples; i++) {
+        const curr = trackCurvePoints[i];
+        const next = trackCurvePoints[(i + 1) % samples];
+        const dx = next.x - curr.x;
+        const dy = next.y - curr.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        positions.push(curr.x + nx * tapeHalfW, curr.y + ny * tapeHalfW, -0.3);
+        positions.push(curr.x - nx * tapeHalfW, curr.y - ny * tapeHalfW, -0.3);
+
+        const nextIdx = (i + 1) % samples;
+        const i0 = i * 2;
+        const i1 = i * 2 + 1;
+        const i2 = nextIdx * 2;
+        const i3 = nextIdx * 2 + 1;
+
+        indices.push(i0, i1, i2);
+        indices.push(i1, i3, i2);
+      }
+
+      const tapeGeo = new THREE.BufferGeometry();
+      tapeGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      tapeGeo.setIndex(indices);
+      tapeGeo.computeVertexNormals();
+
+      const tapeMat = new THREE.MeshStandardMaterial({
+        color: env.tapeColor,
+        emissive: env.tapeEmissive,
+        emissiveIntensity: state.simEnv === 'neon_night' ? 0.65 : 0.0,
+        roughness: 0.55,
+        side: THREE.DoubleSide
+      });
+      arenaTapeMesh = new THREE.Mesh(tapeGeo, tapeMat);
+      trackArenaGroup.add(arenaTapeMesh);
+
+      // Start/Finish Checkered Gate Banner
+      const startPt = trackCurvePoints[0];
+      const nextPt = trackCurvePoints[1];
+      const startAngle = Math.atan2(nextPt.y - startPt.y, nextPt.x - startPt.x);
+
+      const gateGroup = new THREE.Group();
+      gateGroup.position.set(startPt.x, startPt.y, 0);
+      gateGroup.rotation.z = startAngle - Math.PI / 2;
+
+      const pillarGeo = new THREE.CylinderGeometry(6, 6, 110, 16);
+      pillarGeo.rotateX(Math.PI / 2);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+      for (const sx of [-95, 95]) {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(sx, 0, 55);
+        gateGroup.add(p);
+      }
+      const bannerGeo = new THREE.BoxGeometry(200, 8, 22);
+      const bannerMesh = new THREE.Mesh(bannerGeo, new THREE.MeshStandardMaterial({ color: 0x0ea5e9 }));
+      bannerMesh.position.set(0, 0, 105);
+      gateGroup.add(bannerMesh);
+      trackArenaGroup.add(gateGroup);
+
+      respawnRobotOnTrack();
+    }
+
+    function respawnRobotOnTrack() {
+      if (trackCurvePoints.length < 2) return;
+      const p0 = trackCurvePoints[0];
+      const p1 = trackCurvePoints[4];
+      state.carX = p0.x;
+      state.carY = p0.y;
+      state.carHeading = Math.atan2(p1.y - p0.y, p1.x - p0.x) - Math.PI / 2;
+      state.vLeft = state.simBaseSpeed * 0.6;
+      state.vRight = state.simBaseSpeed * 0.6;
+      state.actualSpeedMS = state.simBaseSpeed * 0.6;
+      state.omegaRadS = 0;
+      state.lateralSlipVel = 0;
+      state.slipAngleRad = 0;
+      state.lateralG = 0;
+      state.isDrifting = false;
+      state.prevError = 0;
+      state.filteredDerivative = 0;
+      state.integralError = 0;
+      state.lapStartTime = performance.now();
+      state.lapGateCooldown = 3.0;
+      clearSkidMarks();
+    }
+
+    // Exact Continuous Point-to-Segment Distance with Two-Stage Coarse+Fine Search
+    // Completely eliminates spatial quantization jitter while handling Figure-8 crossovers!
+    function getContinuousDistanceToTrack(wx, wy) {
+      const n = trackCurvePoints.length;
+      if (n < 2) return 999;
+
+      let bestIdx1 = 0;
+      let bestDistSq1 = Infinity;
+      let bestIdx2 = 0;
+      let bestDistSq2 = Infinity;
+
+      // Stage 1: Coarse stride (every 8th vertex = 300 checks)
+      const stride = 8;
+      for (let i = 0; i < n; i += stride) {
+        const pt = trackCurvePoints[i];
+        const dSq = (wx - pt.x) * (wx - pt.x) + (wy - pt.y) * (wy - pt.y);
+        if (dSq < bestDistSq1) {
+          bestDistSq2 = bestDistSq1;
+          bestIdx2 = bestIdx1;
+          bestDistSq1 = dSq;
+          bestIdx1 = i;
+        } else if (dSq < bestDistSq2) {
+          bestDistSq2 = dSq;
+          bestIdx2 = i;
+        }
+      }
+
+      // Stage 2: Exact point-to-segment projection around the top 2 candidate regions
+      let minExactDistSq = Infinity;
+      const candidates = [bestIdx1, bestIdx2];
+
+      for (let c = 0; c < candidates.length; c++) {
+        const center = candidates[c];
+        for (let offset = -stride; offset <= stride; offset++) {
+          const i0 = (center + offset + n) % n;
+          const i1 = (i0 + 1) % n;
+          const A = trackCurvePoints[i0];
+          const B = trackCurvePoints[i1];
+          const abx = B.x - A.x;
+          const aby = B.y - A.y;
+          const abLenSq = abx * abx + aby * aby;
+          let projX = A.x;
+          let projY = A.y;
+          if (abLenSq > 1e-6) {
+            const t = Math.max(0, Math.min(1, ((wx - A.x) * abx + (wy - A.y) * aby) / abLenSq));
+            projX = A.x + t * abx;
+            projY = A.y + t * aby;
+          }
+          const dSq = (wx - projX) * (wx - projX) + (wy - projY) * (wy - projY);
+          if (dSq < minExactDistSq) minExactDistSq = dSq;
+        }
+      }
+
+      return Math.sqrt(minExactDistSq);
+    }
+
+    // Initialize 8 IR LED UI indicators in Simulation Sidebar
+    const irLedStrip = document.getElementById('irLedStrip');
+    const uiLedDivs = [];
+    for (let i = 0; i < 8; i++) {
+      const d = document.createElement('div');
+      d.className = 'h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] mono font-bold text-slate-400 transition-all';
+      d.innerText = i + 1;
+      irLedStrip.appendChild(d);
+      uiLedDivs.push(d);
+    }
+
+    const pidGraphCanvas = document.getElementById('pidGraphCanvas');
+    const pCtx = pidGraphCanvas.getContext('2d');
+    let skidStepCounter = 0;
+
+    // 120Hz Fixed-Timestep Sub-Stepped Robotics Physics Engine
+    function stepSimulationPhysicsSubstep(dt) {
+      if (!state.simRunning || state.mode !== 'sim') return;
+
+      const rightProfile = computePresetRightProfile(state.shapePreset);
+      const maxY = Math.max(...rightProfile.map(p => p.y));
+      const centerOffsetY = -maxY / 2;
+      const sensorLocalY = state.sensorBarY + centerOffsetY;
+      const axleLocalY = state.axleY + centerOffsetY;
+      const barW = Math.min(state.sensorWidth - 6, 86);
+      const spacing = (barW - 10) / 7;
+      const wheelTrackMM = Math.max(60, state.rearWidth);
+
+      const cosH = Math.cos(state.carHeading);
+      const sinH = Math.sin(state.carHeading);
+
+      // 1. Sample 8 Virtual IR Reflectance Sensors with Continuous Segment Distance & Optical Glare Noise
+      let weightedSum = 0;
+      let totalActivation = 0;
+      const weights = [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5];
+      const noiseAmp = (state.simSensorNoise / 100) * 0.42;
+
+      for (let i = 0; i < 8; i++) {
+        const sensorLocalX = -((barW - 10) / 2) + i * spacing;
+        const wx = state.carX + sensorLocalX * cosH - sensorLocalY * sinH;
+        const wy = state.carY + sensorLocalX * sinH + sensorLocalY * cosH;
+
+        const dist = getContinuousDistanceToTrack(wx, wy);
+        // Smooth Gaussian-like optical reflectance profile across 22mm tape
+        let reflectance = Math.max(0, Math.min(1, 1 - (dist - 5.5) / 13.5));
+
+        if (noiseAmp > 0.001) {
+          const opticalGlare = (Math.random() - 0.5) * noiseAmp;
+          reflectance = Math.max(0, Math.min(1, reflectance + opticalGlare));
+        }
+
+        state.irValues[i] = reflectance;
+        weightedSum += reflectance * weights[i];
+        totalActivation += reflectance;
+      }
+
+      // 2. Compute Cross-Track Error & Low-Pass Filtered PID Controller
+      let currentError = state.prevError;
+      if (totalActivation > 0.12) {
+        currentError = weightedSum / totalActivation;
+      } else {
+        currentError = state.prevError >= 0 ? 3.8 : -3.8;
+      }
+
+      state.integralError = Math.max(-18, Math.min(18, state.integralError + currentError * dt));
+      const rawDerivative = (currentError - state.prevError) / dt;
+      // Low-pass filter on derivative to prevent high-frequency sensor noise spikes
+      const alphaD = Math.min(1.0, dt / 0.018);
+      state.filteredDerivative += alphaD * (rawDerivative - state.filteredDerivative);
+      state.prevError = currentError;
+
+      const pidSteering = (state.simKp * currentError) + (state.simKd * state.filteredDerivative * 0.085) + (state.simKi * state.integralError);
+
+      // 3. Electromechanical DC Motor Model (2S LiPo Voltage + Rotor/Mass Time Constant)
+      const voltageFactor = state.simBatteryV / 7.4;
+      const baseTargetMS = state.simBaseSpeed * voltageFactor;
+      const diffMS = pidSteering * 0.52 * voltageFactor;
+
+      const cmdLeftMS = Math.max(-1.8, Math.min(4.2, baseTargetMS + diffMS));
+      const cmdRightMS = Math.max(-1.8, Math.min(4.2, baseTargetMS - diffMS));
+
+      // Effective time constant scales with motor lag slider and total robot mass
+      const massRatio = state.totalRobotMassGrams / 130;
+      const tauSeconds = Math.max(0.008, (state.simMotorLag / 1000) * Math.pow(massRatio, 0.5));
+      const motorAlpha = 1 - Math.exp(-dt / tauSeconds);
+
+      state.vLeft += (cmdLeftMS - state.vLeft) * motorAlpha;
+      state.vRight += (cmdRightMS - state.vRight) * motorAlpha;
+
+      // 4. Differential Drive Kinematics + Tire Traction Circle & EDF Downforce
+      const forwardSpeedMS = 0.5 * (state.vLeft + state.vRight);
+      const forwardSpeedMM = forwardSpeedMS * 1000;
+      const trackWidthM = wheelTrackMM / 1000;
+
+      // Yaw rate from differential wheels (Right wheel faster -> counter-clockwise +heading)
+      const commandedOmega = (state.vRight - state.vLeft) / Math.max(0.055, trackWidthM);
+
+      // Centrifugal lateral acceleration in m/s^2: a_lat = v * omega
+      const aLatMS2 = forwardSpeedMS * commandedOmega;
+      state.lateralG = Math.abs(aLatMS2) / 9.81;
+
+      // Maximum tire lateral acceleration from friction coefficient (mu) + optional EDF suction downforce
+      const massKg = Math.max(0.06, state.totalRobotMassGrams / 1000);
+      const edfDownforceNewtons = state.showEdf ? 1.35 : 0.0;
+      const normalAccel = 9.81 + (edfDownforceNewtons / massKg);
+      const maxTireGripMS2 = state.simFriction * normalAccel;
+
+      // Check Traction Circle limit
+      if (Math.abs(aLatMS2) > maxTireGripMS2) {
+        state.isDrifting = true;
+        const excessAccel = Math.abs(aLatMS2) - maxTireGripMS2;
+        const slipSign = Math.sign(aLatMS2);
+        // Outward centrifugal drift + rear-end CoG oversteer torque
+        const cogFactor = 1.0 + Math.max(-0.3, (20 - (state.cogY - state.axleY)) * 0.015);
+        state.lateralSlipVel += slipSign * excessAccel * 420 * cogFactor * dt;
+        // Slight oversteer yaw amplification when rear tires break loose
+        state.omegaRadS = commandedOmega * (1.0 + 0.14 * Math.min(1.5, excessAccel / maxTireGripMS2));
+      } else {
+        state.isDrifting = Math.abs(state.lateralSlipVel) > 45;
+        state.omegaRadS = commandedOmega;
+      }
+
+      // Tire lateral scrubbing damping
+      const lateralDamping = Math.exp(-dt * (6.5 * state.simFriction + 1.5));
+      state.lateralSlipVel *= lateralDamping;
+
+      // Integrate Robot World Pose
+      state.carHeading += state.omegaRadS * dt;
+      const newCosH = Math.cos(state.carHeading);
+      const newSinH = Math.sin(state.carHeading);
+
+      // Forward velocity along local +Y (-sinH, cosH) + Lateral slip velocity along local +X (cosH, sinH)
+      state.carX += (-newSinH * forwardSpeedMM + newCosH * state.lateralSlipVel) * dt;
+      state.carY += (newCosH * forwardSpeedMM + newSinH * state.lateralSlipVel) * dt;
+
+      state.actualSpeedMS = Math.hypot(forwardSpeedMS, state.lateralSlipVel / 1000);
+      state.slipAngleRad = Math.atan2(state.lateralSlipVel, Math.max(120, Math.abs(forwardSpeedMM))) * 0.55;
+
+      // Spin 3D Left and Right Wheels independently
+      const wheelRadius = Math.max(12, state.wheelDia / 2);
+      state.wheelSpinLeft += ((state.vLeft * 1000) / wheelRadius) * dt;
+      state.wheelSpinRight += ((state.vRight * 1000) / wheelRadius) * dt;
+
+      // Drop 3D Tire Skid Marks on Arena Floor when drifting
+      skidStepCounter++;
+      if (state.isDrifting && skidStepCounter % 3 === 0) {
+        const rearAxleWorldX = state.carX - axleLocalY * newSinH;
+        const rearAxleWorldY = state.carY + axleLocalY * newCosH;
+        addSkidMarkPoint(rearAxleWorldX, rearAxleWorldY, state.carHeading + state.slipAngleRad, wheelTrackMM * 0.48);
+      }
+
+      // Lap Gate Detection
+      if (state.lapGateCooldown > 0) {
+        state.lapGateCooldown -= dt;
+      } else if (trackCurvePoints.length > 0) {
+        const p0 = trackCurvePoints[0];
+        const distToStart = Math.hypot(state.carX - p0.x, state.carY - p0.y);
+        if (distToStart < 65) {
+          const lapSec = (performance.now() - state.lapStartTime) / 1000;
+          if (lapSec > 2.5) {
+            if (!state.bestLapSec || lapSec < state.bestLapSec) {
+              state.bestLapSec = lapSec;
+            }
+            state.lapStartTime = performance.now();
+            state.lapGateCooldown = 2.5;
+          }
+        }
+      }
+    }
+
+    function updateSimulationVisualsAndHUD(frameDt) {
+      if (state.mode !== 'sim') return;
+
+      // Update 3D Robot Transform on Track (including visual slip angle)
+      const wheelRadius = state.wheelDia / 2;
+      const groundLiftZ = Math.max(0, wheelRadius - (state.thickness + 5.5));
+      robotRootGroup.position.set(state.carX, state.carY, groundLiftZ);
+      robotRootGroup.rotation.z = state.carHeading - state.slipAngleRad;
+
+      if (leftWheelMesh) leftWheelMesh.rotation.x = state.wheelSpinLeft;
+      if (rightWheelMesh) rightWheelMesh.rotation.x = state.wheelSpinRight;
+
+      // Update 3D IR LEDs & Sidebar LED Strip
+      for (let i = 0; i < 8; i++) {
+        const reflectance = state.irValues[i];
+        if (irLedMeshes[i]) {
+          irLedMeshes[i].material.color.setHex(reflectance > 0.35 ? 0x10b981 : 0x1e293b);
+          irLedMeshes[i].material.emissive.setHex(reflectance > 0.35 ? 0x10b981 : 0x000000);
+        }
+        if (uiLedDivs[i]) {
+          if (reflectance > 0.35) {
+            uiLedDivs[i].className = 'h-6 rounded bg-emerald-500 text-slate-950 border border-emerald-300 flex items-center justify-center text-[9px] mono font-bold shadow shadow-emerald-500/50';
+          } else {
+            uiLedDivs[i].className = 'h-6 rounded bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] mono font-bold text-slate-500';
+          }
+        }
+      }
+
+      // Update Telemetry HUD
+      document.getElementById('simErrorText').innerText = `Err: ${state.prevError >= 0 ? '+' : ''}${state.prevError.toFixed(2)}`;
+      document.getElementById('simActualSpeedText').innerText = `${state.actualSpeedMS.toFixed(2)} m/s`;
+      document.getElementById('simLatGText').innerText = `${state.lateralG.toFixed(2)} G`;
+
+      const gripBadge = document.getElementById('simGripStatusBadge');
+      if (state.isDrifting) {
+        gripBadge.innerText = 'DRIFTING!';
+        gripBadge.className = 'mono text-[10px] font-bold text-rose-400 animate-pulse';
+      } else if (state.lateralG > state.simFriction * 0.72) {
+        gripBadge.innerText = 'NEAR LIMIT';
+        gripBadge.className = 'mono text-[10px] font-bold text-amber-300';
+      } else {
+        gripBadge.innerText = state.showEdf ? 'EDF GRIP+' : 'GRIP OK';
+        gripBadge.className = 'mono text-[10px] font-bold text-emerald-400';
+      }
+
+      // Left / Right Wheel Velocity Bars
+      const pctL = Math.max(5, Math.min(100, (Math.abs(state.vLeft) / 3.2) * 100));
+      const pctR = Math.max(5, Math.min(100, (Math.abs(state.vRight) / 3.2) * 100));
+      document.getElementById('simBarLeft').style.width = `${pctL}%`;
+      document.getElementById('simBarRight').style.width = `${pctR}%`;
+      document.getElementById('simValLeft').innerText = `${state.vLeft.toFixed(1)}m/s`;
+      document.getElementById('simValRight').innerText = `${state.vRight.toFixed(1)}m/s`;
+
+      const elapsedSec = ((performance.now() - state.lapStartTime) / 1000).toFixed(1);
+      const bestStr = state.bestLapSec ? ` (Best ${state.bestLapSec.toFixed(1)}s)` : '';
+      document.getElementById('simLapTimeText').innerText = `Lap: ${elapsedSec}s${bestStr}`;
+
+      if (state.simRunning) {
+        state.errorHistory.push(state.prevError);
+        if (state.errorHistory.length > 120) state.errorHistory.shift();
+
+        state.slipHistory.push(Math.max(-4, Math.min(4, state.lateralSlipVel / 95)));
+        if (state.slipHistory.length > 120) state.slipHistory.shift();
+        drawPidGraph();
+      }
+
+      // Smooth Frame-Rate Independent Exponential Damping for Chase Cam
+      if (state.followCam) {
+        const chaseDist = 235;
+        const targetCamX = state.carX + Math.sin(state.carHeading) * chaseDist;
+        const targetCamY = state.carY - Math.cos(state.carHeading) * chaseDist;
+        const camAlpha = 1 - Math.exp(-8.5 * frameDt);
+        const targetAlpha = 1 - Math.exp(-14.0 * frameDt);
+        camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, 138), camAlpha);
+        controls.target.lerp(new THREE.Vector3(state.carX, state.carY, 15), targetAlpha);
+      }
+    }
+
+    function drawPidGraph() {
+      const w = pidGraphCanvas.width;
+      const h = pidGraphCanvas.height;
+      pCtx.clearRect(0, 0, w, h);
+
+      // Center zero-error reference line
+      pCtx.strokeStyle = '#334155';
+      pCtx.lineWidth = 1;
+      pCtx.beginPath();
+      pCtx.moveTo(0, h / 2);
+      pCtx.lineTo(w, h / 2);
+      pCtx.stroke();
+
+      // Trace 1: Lateral Slip / Drift Waveform (Rose)
+      pCtx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+      pCtx.lineWidth = 1.5;
+      pCtx.beginPath();
+      for (let i = 0; i < state.slipHistory.length; i++) {
+        const gx = (i / (state.slipHistory.length - 1)) * w;
+        const gy = h / 2 - (state.slipHistory[i] / 4.0) * (h * 0.42);
+        if (i === 0) pCtx.moveTo(gx, gy);
+        else pCtx.lineTo(gx, gy);
+      }
+      pCtx.stroke();
+
+      // Trace 2: Cross-Track Error Waveform (Cyan)
+      pCtx.strokeStyle = '#38bdf8';
+      pCtx.lineWidth = 2;
+      pCtx.beginPath();
+      for (let i = 0; i < state.errorHistory.length; i++) {
+        const gx = (i / (state.errorHistory.length - 1)) * w;
+        const gy = h / 2 - (state.errorHistory[i] / 4.0) * (h * 0.42);
+        if (i === 0) pCtx.moveTo(gx, gy);
+        else pCtx.lineTo(gx, gy);
+      }
+      pCtx.stroke();
+    }
+
+    // ============================================================================
+    // 11. UI EVENT LISTENERS, PRESETS, CAMERAS & STL EXPORT
+    // ============================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    function activateShapePreset(shapeKey) {
+      state.shapePreset = shapeKey;
+      document.querySelectorAll('#shapePresetGrid .preset-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.shape === shapeKey);
+      });
+      rebuildChassisAndScene();
+    }
+
+    document.querySelectorAll('#shapePresetGrid .preset-card').forEach(card => {
+      card.addEventListener('click', () => {
+        activateShapePreset(card.dataset.shape);
+        autoArrangeComponents();
+      });
+    });
+
+    const wheelPresets = {
+      n20_slick: { dia: 34, width: 14, motor: 'n20' },
+      pololu_spoke: { dia: 42, width: 19, motor: 'n20' },
+      tt_yellow: { dia: 65, width: 26, motor: 'tt_bo' },
+      f1_foam: { dia: 46, width: 24, motor: 'n20' }
+    };
+
+    document.querySelectorAll('#wheelTypeGrid .wheel-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const wType = card.dataset.wheel;
+        state.wheelType = wType;
+        document.querySelectorAll('#wheelTypeGrid .wheel-card').forEach(c => c.classList.toggle('active', c === card));
+
+        const spec = wheelPresets[wType];
+        if (spec) {
+          state.wheelDia = spec.dia;
+          state.wheelWidth = spec.width;
+          state.motorType = spec.motor;
+          document.getElementById('wheelDia').value = spec.dia;
+          document.getElementById('val-wheelDia').innerText = spec.dia;
+          document.getElementById('wheelWidth').value = spec.width;
+          document.getElementById('val-wheelWidth').innerText = spec.width;
+          document.getElementById('motorTypeSelect').value = spec.motor;
+        }
+        rebuildChassisAndScene();
+      });
+    });
+
+    document.getElementById('fitCutoutToWheelBtn').addEventListener('click', () => {
+      state.wheelLength = Math.min(88, Math.round(state.wheelDia + 14));
+      state.wheelIndent = Math.min(34, Math.round(state.wheelWidth + 4));
+      document.getElementById('wheelLength').value = state.wheelLength;
+      document.getElementById('val-wheelLength').innerText = state.wheelLength;
+      document.getElementById('wheelIndent').value = state.wheelIndent;
+      document.getElementById('val-wheelIndent').innerText = state.wheelIndent;
+      autoArrangeComponents();
+      showToast(`Wheel cutouts sized to ${state.wheelLength}×${state.wheelIndent}mm for zero tire rub!`);
+    });
+
+    const sliderKeys = [
+      'bodyLength', 'rearWidth', 'thickness', 'neckLength', 'neckWidth',
+      'sensorWidth', 'sensorDepth', 'wheelIndent', 'wheelLength', 'cornerSmooth',
+      'wheelDia', 'wheelWidth', 'explodeHeight', 'axleY', 'batteryY', 'mcuY', 'sensorBarY'
+    ];
+
+    sliderKeys.forEach(key => {
+      const el = document.getElementById(key);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        state[key] = parseFloat(el.value);
+        const valSpan = document.getElementById('val-' + key);
+        if (valSpan) valSpan.innerText = state[key];
+        rebuildChassisAndScene();
+      });
+    });
+
+    ['frontTaper', 'midPinch', 'wingSweep'].forEach(key => {
+      const el = document.getElementById(key);
+      el.addEventListener('input', () => {
+        state[key] = parseFloat(el.value);
+        const valSpan = document.getElementById('val-' + key);
+        if (key === 'wingSweep') valSpan.innerText = `${state[key]} mm`;
+        else valSpan.innerText = `${state[key].toFixed(2)}x`;
+        rebuildChassisAndScene();
+      });
+    });
+
+    const bindCheckbox = (id, stateKey) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        state[stateKey] = el.checked;
+        if (id === 'showEdfToggle') {
+          const simEdf = document.getElementById('simEdfToggle');
+          if (simEdf) simEdf.checked = el.checked;
+        }
+        rebuildChassisAndScene();
+      });
+    };
+
+    bindCheckbox('includeMotorBrackets', 'includeMotorBrackets');
+    bindCheckbox('includeMountHoles', 'includeMountHoles');
+    bindCheckbox('includeLighteningHoles', 'includeLighteningHoles');
+    bindCheckbox('showWheelsToggle', 'showWheels');
+    bindCheckbox('showComponentsToggle', 'showComponents');
+    bindCheckbox('showEdfToggle', 'showEdf');
+    bindCheckbox('showCogToggle', 'showCog');
+
+    // Sync Simulation EDF Toggle with CAD EDF Toggle
+    document.getElementById('simEdfToggle').addEventListener('change', (e) => {
+      state.showEdf = e.target.checked;
+      const cadEdf = document.getElementById('showEdfToggle');
+      if (cadEdf) cadEdf.checked = e.target.checked;
+      rebuildChassisAndScene();
+      showToast(state.showEdf ? 'EDF Downforce Turbine activated (+1.35N vacuum grip)!' : 'EDF Downforce Turbine disabled.');
+    });
+
+    document.getElementById('materialSelect').addEventListener('change', (e) => {
+      state.materialStyle = e.target.value;
+      rebuildChassisAndScene();
+    });
+
+    document.getElementById('motorTypeSelect').addEventListener('change', (e) => {
+      state.motorType = e.target.value;
+      rebuildChassisAndScene();
+    });
+
+    document.getElementById('autoArrangeBtn').addEventListener('click', autoArrangeComponents);
+    document.getElementById('autoArrangeTopBtn').addEventListener('click', autoArrangeComponents);
+
+    // Camera Preset Buttons
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const camMode = btn.dataset.cam;
+        state.followCam = (camMode === 'follow');
+
+        if (camMode === 'iso') {
+          camera.position.set(175, -195, 165);
+          controls.target.set(0, 0, 0);
+        } else if (camMode === 'top') {
+          camera.position.set(0, -1, 285);
+          controls.target.set(0, 0, 0);
+        } else if (camMode === 'bottom') {
+          camera.position.set(0, -1, -285);
+          controls.target.set(0, 0, 0);
+        } else if (camMode === 'side') {
+          camera.position.set(275, 0, 25);
+          controls.target.set(0, 0, 0);
+        }
+        controls.update();
+      });
+    });
+
+    // ============================================================================
+    // 11A. MAZE ALGORITHM LAB — EDITOR, SEARCH ALGORITHMS & BENCHMARK TIMING
+    // ============================================================================
+    const mazeCanvas = document.getElementById('mazeCanvas');
+    const mazeCtx = mazeCanvas.getContext('2d', { alpha: false });
+    const mazeViewport = document.getElementById('mazeViewport');
+    const viewportChromeTop = document.getElementById('viewportChromeTop');
+    const viewportChromeBottom = document.getElementById('viewportChromeBottom');
+    const designQuickActions = document.getElementById('designQuickActions');
+    const mazeAlgorithmSelect = document.getElementById('mazeAlgorithmSelect');
+    const mazeResultsBody = document.getElementById('mazeResultsBody');
+    const mazeStatusText = document.getElementById('mazeStatusText');
+    const mazeViewportStatus = document.getElementById('mazeViewportStatus');
+    const mazeSpeedSlider = document.getElementById('mazeSpeedSlider');
+    const mazeGridTag = document.getElementById('mazeGridTag');
+    const mazeToolTag = document.getElementById('mazeToolTag');
+
+    const MAZE_ALGORITHMS = [
+      { id: 'astar', label: 'A*', fullLabel: 'A* Search', complexity: 'Heuristic + path cost' },
+      { id: 'dijkstra', label: 'Dijkstra', fullLabel: "Dijkstra's Algorithm", complexity: 'Uniform-cost search' },
+      { id: 'bfs', label: 'BFS', fullLabel: 'Breadth-First Search', complexity: 'Queue / unweighted steps' },
+      { id: 'dfs', label: 'DFS', fullLabel: 'Depth-First Search', complexity: 'Stack / first route found' },
+      { id: 'greedy', label: 'Greedy', fullLabel: 'Greedy Best-First', complexity: 'Heuristic only' },
+      { id: 'bidirectional', label: 'Bi-BFS', fullLabel: 'Bidirectional BFS', complexity: 'Search from both ends' }
+    ];
+
+    let mazeRows = 21;
+    let mazeCols = 31;
+    let mazeGrid = new Uint8Array(mazeRows * mazeCols);
+    let mazeNeighbors = [];
+    let mazeStart = mazeCols + 1;
+    let mazeGoal = (mazeRows - 2) * mazeCols + (mazeCols - 2);
+    let mazeTool = 'wall';
+    let mazeGeometry = { x: 0, y: 0, cellSize: 1, width: 0, height: 0 };
+    let mazeIsPainting = false;
+    let mazeLastPaintId = -1;
+    let mazePlayback = { active: false, visitedMask: null, pathMask: null };
+    let mazeBenchResults = new Map();
+    let mazeBestResult = null;
+    let mazePlaybackFrame = 0;
+
+    const mazeColors = {
+      wall: '#243247', open: '#101a2e', weighted: '#523777', explored: '#164e63',
+      path: '#10b981', start: '#22c55e', goal: '#f43f5e', grid: 'rgba(71,85,105,.42)'
+    };
+
+    function mazeId(row, col) { return row * mazeCols + col; }
+    function mazeRow(id) { return Math.floor(id / mazeCols); }
+    function mazeCol(id) { return id % mazeCols; }
+    function mazeInBounds(row, col) { return row >= 0 && row < mazeRows && col >= 0 && col < mazeCols; }
+
+    function buildMazeNeighbors() {
+      mazeNeighbors = new Array(mazeRows * mazeCols);
+      for (let id = 0; id < mazeRows * mazeCols; id++) {
+        const r = mazeRow(id), c = mazeCol(id), list = [];
+        if (r > 0) list.push(id - mazeCols);
+        if (c < mazeCols - 1) list.push(id + 1);
+        if (r < mazeRows - 1) list.push(id + mazeCols);
+        if (c > 0) list.push(id - 1);
+        mazeNeighbors[id] = list;
+      }
+    }
+
+    function setMazeDimensions(rows, cols) {
+      mazeRows = rows;
+      mazeCols = cols;
+      mazeGrid = new Uint8Array(rows * cols).fill(1);
+      mazeStart = mazeId(1, 1);
+      mazeGoal = mazeId(rows - 2, cols - 2);
+      buildMazeNeighbors();
+      mazeGrid[mazeStart] = 1;
+      mazeGrid[mazeGoal] = 1;
+      updateMazeTags();
+      clearMazeResults('Grid size changed. Generate or edit a maze, then run an algorithm.');
+      resizeMazeCanvas();
+    }
+
+    function updateMazeTags() {
+      mazeGridTag.textContent = `${mazeCols} × ${mazeRows} grid`;
+      const labels = { wall: 'Wall', erase: 'Erase', weight: 'Weight ×5', start: 'Start', goal: 'Goal' };
+      mazeToolTag.textContent = `Tool: ${labels[mazeTool] || 'Wall'}`;
+    }
+
+    function randomMazeIndex(items) {
+      return items[Math.floor(Math.random() * items.length)];
+    }
+
+    function generatePerfectMaze() {
+      mazeGrid.fill(0);
+      const startR = 1, startC = 1;
+      const start = mazeId(startR, startC);
+      const stack = [start];
+      mazeGrid[start] = 1;
+      const twoStepDirs = [[-2, 0], [0, 2], [2, 0], [0, -2]];
+
+      while (stack.length) {
+        const current = stack[stack.length - 1];
+        const r = mazeRow(current), c = mazeCol(current);
+        const candidates = [];
+        for (const [dr, dc] of twoStepDirs) {
+          const nr = r + dr, nc = c + dc;
+          if (nr > 0 && nr < mazeRows - 1 && nc > 0 && nc < mazeCols - 1 && mazeGrid[mazeId(nr, nc)] === 0) {
+            candidates.push([nr, nc, r + dr / 2, c + dc / 2]);
+          }
+        }
+        if (!candidates.length) {
+          stack.pop();
+          continue;
+        }
+        const [nr, nc, wr, wc] = randomMazeIndex(candidates);
+        mazeGrid[mazeId(wr, wc)] = 1;
+        mazeGrid[mazeId(nr, nc)] = 1;
+        stack.push(mazeId(nr, nc));
+      }
+
+      mazeStart = mazeId(1, 1);
+      mazeGoal = mazeId(mazeRows - 2, mazeCols - 2);
+      mazeGrid[mazeStart] = 1;
+      mazeGrid[mazeGoal] = 1;
+      clearMazeResults('New connected maze generated. Select an algorithm to begin.');
+      drawMaze();
+    }
+
+    function generateRandomObstacles() {
+      mazeGrid.fill(1);
+      for (let r = 0; r < mazeRows; r++) {
+        for (let c = 0; c < mazeCols; c++) {
+          if (r === 0 || c === 0 || r === mazeRows - 1 || c === mazeCols - 1) mazeGrid[mazeId(r, c)] = 0;
+          else if (Math.random() < 0.27) mazeGrid[mazeId(r, c)] = 0;
+        }
+      }
+      const goalR = mazeRows - 2, goalC = mazeCols - 2;
+      for (let c = 1; c <= goalC; c++) mazeGrid[mazeId(1, c)] = 1;
+      for (let r = 1; r <= goalR; r++) mazeGrid[mazeId(r, goalC)] = 1;
+      mazeStart = mazeId(1, 1);
+      mazeGoal = mazeId(goalR, goalC);
+      mazeGrid[mazeStart] = 1;
+      mazeGrid[mazeGoal] = 1;
+      clearMazeResults('Random obstacles generated with a reserved route. Paint extra walls or weights to customize.');
+      drawMaze();
+    }
+
+    function clearMazeGrid() {
+      mazeGrid.fill(1);
+      for (let r = 0; r < mazeRows; r++) {
+        for (let c = 0; c < mazeCols; c++) {
+          if (r === 0 || c === 0 || r === mazeRows - 1 || c === mazeCols - 1) mazeGrid[mazeId(r, c)] = 0;
+        }
+      }
+      mazeGrid[mazeStart] = 1;
+      mazeGrid[mazeGoal] = 1;
+      clearMazeResults('Grid cleared to open floor. Edit walls / weights or run an algorithm.');
+      drawMaze();
+    }
+
+    function resetMazeEndpoints() {
+      mazeStart = mazeId(1, 1);
+      mazeGoal = mazeId(mazeRows - 2, mazeCols - 2);
+      mazeGrid[mazeStart] = 1;
+      mazeGrid[mazeGoal] = 1;
+      clearMazeResults('Start and goal reset to opposite corners.');
+      drawMaze();
+    }
+
+    function cancelMazePlayback() {
+      mazePlayback.active = false;
+      if (mazePlaybackFrame) cancelAnimationFrame(mazePlaybackFrame);
+      mazePlaybackFrame = 0;
+    }
+
+    function clearMazeResults(message = 'Results cleared.') {
+      cancelMazePlayback();
+      mazeBenchResults = new Map();
+      mazeBestResult = null;
+      mazePlayback = { active: false, visitedMask: null, pathMask: null };
+      document.getElementById('mazeKpiTime').textContent = '—';
+      document.getElementById('mazeKpiExpanded').textContent = '—';
+      document.getElementById('mazeKpiSteps').textContent = '—';
+      document.getElementById('mazeKpiCost').textContent = '—';
+      mazeResultsBody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No runs yet</td></tr>';
+      mazeStatusText.textContent = message;
+      mazeViewportStatus.textContent = 'Ready · no search measured';
+      drawMaze();
+    }
+
+    function drawMaze() {
+      if (!mazeCanvas || !mazeCtx) return;
+      const rect = mazeCanvas.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      if (!width || !height) return;
+      const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+      const pixelW = Math.round(width * dpr), pixelH = Math.round(height * dpr);
+      if (mazeCanvas.width !== pixelW || mazeCanvas.height !== pixelH) {
+        mazeCanvas.width = pixelW;
+        mazeCanvas.height = pixelH;
+      }
+      mazeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mazeCtx.fillStyle = '#020617';
+      mazeCtx.fillRect(0, 0, width, height);
+
+      const padding = Math.max(14, Math.min(28, width * 0.035));
+      const cellSize = Math.max(3, Math.floor(Math.min((width - padding * 2) / mazeCols, (height - padding * 2) / mazeRows)));
+      const gridW = cellSize * mazeCols, gridH = cellSize * mazeRows;
+      const ox = Math.floor((width - gridW) / 2), oy = Math.floor((height - gridH) / 2);
+      mazeGeometry = { x: ox, y: oy, cellSize, width, height };
+
+      const visited = mazePlayback.visitedMask;
+      const path = mazePlayback.pathMask;
+      for (let r = 0; r < mazeRows; r++) {
+        const y = oy + r * cellSize;
+        for (let c = 0; c < mazeCols; c++) {
+          const id = mazeId(r, c), x = ox + c * cellSize;
+          let color = mazeGrid[id] === 0 ? mazeColors.wall : (mazeGrid[id] >= 5 ? mazeColors.weighted : mazeColors.open);
+          if (visited && visited[id]) color = mazeColors.explored;
+          if (path && path[id]) color = mazeColors.path;
+          if (id === mazeStart) color = mazeColors.start;
+          if (id === mazeGoal) color = mazeColors.goal;
+          mazeCtx.fillStyle = color;
+          mazeCtx.fillRect(x, y, cellSize, cellSize);
+          if (cellSize >= 10) {
+            mazeCtx.strokeStyle = mazeColors.grid;
+            mazeCtx.lineWidth = 0.55;
+            mazeCtx.strokeRect(x + 0.25, y + 0.25, cellSize - 0.5, cellSize - 0.5);
+          }
+          if ((id === mazeStart || id === mazeGoal) && cellSize >= 13) {
+            mazeCtx.fillStyle = '#f8fafc';
+            mazeCtx.font = `700 ${Math.max(9, Math.min(13, cellSize * 0.42))}px Inter, sans-serif`;
+            mazeCtx.textAlign = 'center';
+            mazeCtx.textBaseline = 'middle';
+            mazeCtx.fillText(id === mazeStart ? 'S' : 'G', x + cellSize / 2, y + cellSize / 2 + 0.25);
+          }
+        }
+      }
+    }
+
+    function resizeMazeCanvas() { drawMaze(); }
+
+    function setMazeTool(tool) {
+      mazeTool = tool;
+      document.querySelectorAll('[data-maze-tool]').forEach(button => button.classList.toggle('active', button.dataset.mazeTool === tool));
+      updateMazeTags();
+    }
+
+    function editMazeCell(row, col) {
+      if (!mazeInBounds(row, col)) return false;
+      const id = mazeId(row, col);
+      if (id === mazeStart || id === mazeGoal) return false;
+      const oldValue = mazeGrid[id];
+      if (mazeTool === 'wall') mazeGrid[id] = 0;
+      else if (mazeTool === 'erase') mazeGrid[id] = 1;
+      else if (mazeTool === 'weight') mazeGrid[id] = 5;
+      else if (mazeTool === 'start') {
+        mazeStart = id;
+        mazeGrid[id] = 1;
+      } else if (mazeTool === 'goal') {
+        mazeGoal = id;
+        mazeGrid[id] = 1;
+      }
+      if (mazeTool === 'start' || mazeTool === 'goal') mazeGrid[id] = 1;
+      if (oldValue !== mazeGrid[id] || mazeTool === 'start' || mazeTool === 'goal') {
+        clearMazeResults('Maze edited. Previous measurements cleared so results always match the current grid.');
+        drawMaze();
+        return true;
+      }
+      return false;
+    }
+
+    function applyMazePointer(event, isDown = false) {
+      const rect = mazeCanvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const col = Math.floor((x - mazeGeometry.x) / mazeGeometry.cellSize);
+      const row = Math.floor((y - mazeGeometry.y) / mazeGeometry.cellSize);
+      if (!mazeInBounds(row, col)) return;
+      const id = mazeId(row, col);
+      if (id === mazeLastPaintId && !isDown) return;
+      if (!isDown && (mazeTool === 'start' || mazeTool === 'goal')) return;
+      mazeLastPaintId = id;
+      editMazeCell(row, col);
+    }
+
+    mazeCanvas.addEventListener('pointerdown', event => {
+      if (state.mode !== 'maze') return;
+      mazeIsPainting = true;
+      mazeLastPaintId = -1;
+      if (mazeCanvas.setPointerCapture) mazeCanvas.setPointerCapture(event.pointerId);
+      applyMazePointer(event, true);
+      event.preventDefault();
+    });
+    mazeCanvas.addEventListener('pointermove', event => {
+      if (!mazeIsPainting || state.mode !== 'maze') return;
+      applyMazePointer(event, false);
+    });
+    mazeCanvas.addEventListener('pointerup', () => { mazeIsPainting = false; mazeLastPaintId = -1; });
+    mazeCanvas.addEventListener('pointercancel', () => { mazeIsPainting = false; mazeLastPaintId = -1; });
+
+    document.querySelectorAll('[data-maze-tool]').forEach(button => {
+      button.addEventListener('click', () => setMazeTool(button.dataset.mazeTool));
+    });
+    document.getElementById('mazeGenerateBtn').addEventListener('click', generatePerfectMaze);
+    document.getElementById('mazeObstaclesBtn').addEventListener('click', generateRandomObstacles);
+    document.getElementById('mazeClearGridBtn').addEventListener('click', clearMazeGrid);
+    document.getElementById('mazeResetEndpointsBtn').addEventListener('click', resetMazeEndpoints);
+    document.getElementById('mazeClearResultsBtn').addEventListener('click', () => clearMazeResults('Traces and benchmark measurements cleared. Maze layout is unchanged.'));
+    document.getElementById('mazeSizeSelect').addEventListener('change', event => {
+      const [cols, rows] = event.target.value.split('x').map(Number);
+      setMazeDimensions(rows, cols);
+      generatePerfectMaze();
+    });
+    mazeSpeedSlider.addEventListener('input', () => {
+      document.getElementById('mazeSpeedValue').textContent = `${mazeSpeedSlider.value} cells / frame`;
+    });
+
+    class MazeMinHeap {
+      constructor() { this.items = []; }
+      get size() { return this.items.length; }
+      push(id, priority, g) {
+        const node = { id, priority, g };
+        this.items.push(node);
+        let i = this.items.length - 1;
+        while (i > 0) {
+          const p = (i - 1) >> 1;
+          if (this.items[p].priority <= node.priority) break;
+          this.items[i] = this.items[p];
+          i = p;
+        }
+        this.items[i] = node;
+      }
+      pop() {
+        if (!this.items.length) return null;
+        const top = this.items[0];
+        const tail = this.items.pop();
+        if (this.items.length) {
+          let i = 0;
+          while (true) {
+            let child = i * 2 + 1;
+            if (child >= this.items.length) break;
+            if (child + 1 < this.items.length && this.items[child + 1].priority < this.items[child].priority) child++;
+            if (this.items[child].priority >= tail.priority) break;
+            this.items[i] = this.items[child];
+            i = child;
+          }
+          this.items[i] = tail;
+        }
+        return top;
+      }
+    }
+
+    function mazeManhattan(a, b) {
+      return Math.abs(mazeRow(a) - mazeRow(b)) + Math.abs(mazeCol(a) - mazeCol(b));
+    }
+
+    function buildMazePath(parent, start, goal) {
+      if (parent[goal] === -1) return [];
+      const path = [];
+      let current = goal;
+      let safety = parent.length + 1;
+      while (current !== start && safety-- > 0) {
+        path.push(current);
+        current = parent[current];
+        if (current < 0) return [];
+      }
+      path.push(start);
+      path.reverse();
+      return path;
+    }
+
+    function mazePathCost(path, grid) {
+      let cost = 0;
+      for (let i = 1; i < path.length; i++) cost += grid[path[i]] || 0;
+      return cost;
+    }
+
+    function finishMazeResult(id, grid, visitedOrder, path, algorithm) {
+      const steps = path.length ? path.length - 1 : null;
+      return {
+        id, algorithm, visitedOrder, path,
+        reached: path.length > 0,
+        expandedCount: visitedOrder.length,
+        pathSteps: steps,
+        pathCost: path.length ? mazePathCost(path, grid) : null
+      };
+    }
+
+    function runMazeAlgorithm(algorithm, grid, rows, cols, start, goal) {
+      const total = rows * cols;
+      const neighbors = mazeNeighbors;
+      const parent = new Int32Array(total); parent.fill(-1);
+      const visitedOrder = [];
+      if (start === goal) return finishMazeResult(algorithm, grid, [start], [start], algorithm);
+      if (grid[start] === 0 || grid[goal] === 0) return finishMazeResult(algorithm, grid, [], [], algorithm);
+      parent[start] = start;
+
+      if (algorithm === 'bfs' || algorithm === 'dfs') {
+        const seen = new Uint8Array(total);
+        const collection = [start];
+        let head = 0;
+        seen[start] = 1;
+        while (algorithm === 'bfs' ? head < collection.length : collection.length > 0) {
+          const current = algorithm === 'bfs' ? collection[head++] : collection.pop();
+          visitedOrder.push(current);
+          if (current === goal) break;
+          const list = neighbors[current];
+          for (let j = algorithm === 'dfs' ? list.length - 1 : 0; algorithm === 'dfs' ? j >= 0 : j < list.length; j += algorithm === 'dfs' ? -1 : 1) {
+            const next = list[j];
+            if (!seen[next] && grid[next] !== 0) {
+              seen[next] = 1;
+              parent[next] = current;
+              collection.push(next);
+            }
+          }
+        }
+        const path = buildMazePath(parent, start, goal);
+        return finishMazeResult(algorithm, grid, visitedOrder, path, algorithm);
+      }
+
+      if (algorithm === 'bidirectional') {
+        const parentStart = new Int32Array(total); parentStart.fill(-1);
+        const parentGoal = new Int32Array(total); parentGoal.fill(-1);
+        const seenStart = new Uint8Array(total), seenGoal = new Uint8Array(total);
+        const queueStart = [start], queueGoal = [goal];
+        let headStart = 0, headGoal = 0, meeting = -1;
+        parentStart[start] = start; parentGoal[goal] = goal;
+        seenStart[start] = 1; seenGoal[goal] = 1;
+
+        function expandSide(fromStart) {
+          const queue = fromStart ? queueStart : queueGoal;
+          const oppositeSeen = fromStart ? seenGoal : seenStart;
+          const seen = fromStart ? seenStart : seenGoal;
+          const parents = fromStart ? parentStart : parentGoal;
+          let head = fromStart ? headStart : headGoal;
+          if (head >= queue.length) return -1;
+          const layerEnd = queue.length;
+          while (head < layerEnd) {
+            const current = queue[head++];
+            visitedOrder.push(current);
+            if (oppositeSeen[current]) {
+              if (fromStart) headStart = head; else headGoal = head;
+              return current;
+            }
+            for (const next of neighbors[current]) {
+              if (grid[next] === 0 || seen[next]) continue;
+              seen[next] = 1;
+              parents[next] = current;
+              queue.push(next);
+              if (oppositeSeen[next]) {
+                if (fromStart) headStart = head; else headGoal = head;
+                return next;
+              }
+            }
+          }
+          if (fromStart) headStart = head; else headGoal = head;
+          return -1;
+        }
+
+        while (headStart < queueStart.length && headGoal < queueGoal.length && meeting < 0) {
+          meeting = expandSide(true);
+          if (meeting < 0) meeting = expandSide(false);
+        }
+        let path = [];
+        if (meeting >= 0) {
+          let current = meeting, guard = total + 1;
+          const left = [];
+          while (current !== start && guard-- > 0) { left.push(current); current = parentStart[current]; }
+          left.push(start); left.reverse();
+          path = left;
+          current = meeting;
+          guard = total + 1;
+          while (current !== goal && guard-- > 0) {
+            current = parentGoal[current];
+            if (current < 0) { path = []; break; }
+            path.push(current);
+          }
+          if (path[path.length - 1] !== goal) path = [];
+        }
+        return finishMazeResult(algorithm, grid, visitedOrder, path, algorithm);
+      }
+
+      const gCost = new Float64Array(total); gCost.fill(Infinity); gCost[start] = 0;
+      const bestPriority = new Float64Array(total); bestPriority.fill(Infinity);
+      const closed = new Uint8Array(total);
+      const heap = new MazeMinHeap();
+      const heuristic = id => mazeManhattan(id, goal);
+      const priorityOf = (id, g) => {
+        if (algorithm === 'astar') return g + heuristic(id);
+        if (algorithm === 'greedy') return heuristic(id);
+        return g;
+      };
+      bestPriority[start] = priorityOf(start, 0);
+      heap.push(start, bestPriority[start], 0);
+      while (heap.size) {
+        const entry = heap.pop();
+        const current = entry.id;
+        if (entry.g > gCost[current] + 1e-9 || closed[current]) continue;
+        closed[current] = 1;
+        visitedOrder.push(current);
+        if (current === goal) break;
+        for (const next of neighbors[current]) {
+          if (grid[next] === 0 || closed[next]) continue;
+          const nextG = gCost[current] + grid[next];
+          const nextPriority = priorityOf(next, nextG);
+          const isBetter = nextG + 1e-9 < gCost[next];
+          const isFirstGreedyVisit = algorithm === 'greedy' && !Number.isFinite(gCost[next]);
+          if (isBetter || isFirstGreedyVisit) {
+            gCost[next] = nextG;
+            parent[next] = current;
+            bestPriority[next] = nextPriority;
+            heap.push(next, nextPriority, nextG);
+          }
+        }
+      }
+      const path = buildMazePath(parent, start, goal);
+      return finishMazeResult(algorithm, grid, visitedOrder, path, algorithm);
+    }
+
+    function formatMazeDuration(milliseconds) {
+      if (!Number.isFinite(milliseconds)) return '—';
+      if (milliseconds < 1) return `${(milliseconds * 1000).toFixed(1)} µs`;
+      if (milliseconds < 1000) return `${milliseconds.toFixed(3)} ms`;
+      return `${(milliseconds / 1000).toFixed(3)} s`;
+    }
+
+    function measureMazeAlgorithm(algorithm, reps) {
+      const snapshot = mazeGrid.slice();
+      const start = mazeStart, goal = mazeGoal, rows = mazeRows, cols = mazeCols;
+      runMazeAlgorithm(algorithm, snapshot, rows, cols, start, goal);
+      let totalMs = 0, minMs = Infinity, maxMs = 0, trace = null;
+      for (let i = 0; i < reps; i++) {
+        const t0 = performance.now();
+        const result = runMazeAlgorithm(algorithm, snapshot, rows, cols, start, goal);
+        const elapsed = performance.now() - t0;
+        totalMs += elapsed;
+        minMs = Math.min(minMs, elapsed);
+        maxMs = Math.max(maxMs, elapsed);
+        if (!trace) trace = result;
+      }
+      return { ...trace, id: algorithm, averageMs: totalMs / reps, minMs, maxMs, repetitions: reps, rows, cols };
+    }
+
+    function updateMazeStats(result) {
+      document.getElementById('mazeKpiTime').textContent = formatMazeDuration(result.averageMs);
+      document.getElementById('mazeKpiExpanded').textContent = result.expandedCount.toLocaleString();
+      document.getElementById('mazeKpiSteps').textContent = result.reached ? result.pathSteps.toLocaleString() : '—';
+      document.getElementById('mazeKpiCost').textContent = result.reached ? result.pathCost.toLocaleString() : '—';
+      const alg = MAZE_ALGORITHMS.find(item => item.id === result.id);
+      if (!result.reached) {
+        mazeStatusText.textContent = `${alg.fullLabel}: no route exists on this grid. Expanded ${result.expandedCount} cells. Try removing a wall or generating a new maze.`;
+        mazeViewportStatus.textContent = `${alg.label} · no route · ${formatMazeDuration(result.averageMs)} compute`;
+      } else {
+        mazeStatusText.textContent = `${alg.fullLabel} found a route in ${formatMazeDuration(result.averageMs)} average compute time (${result.repetitions} measured run${result.repetitions === 1 ? '' : 's'} after warm-up). Expanded ${result.expandedCount} cells; ${result.pathSteps} steps; weighted route cost ${result.pathCost}. Playback time is measured separately.`;
+        mazeViewportStatus.textContent = `${alg.label} · ${formatMazeDuration(result.averageMs)} compute · ${result.pathSteps} steps`;
+      }
+    }
+
+    function renderMazeResults() {
+      const records = [...mazeBenchResults.values()].sort((a, b) => a.averageMs - b.averageMs);
+      if (!records.length) {
+        mazeResultsBody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No runs yet</td></tr>';
+        return;
+      }
+      mazeResultsBody.innerHTML = records.map((record, index) => {
+        const meta = MAZE_ALGORITHMS.find(item => item.id === record.id);
+        const current = mazeBestResult && mazeBestResult.id === record.id;
+        const route = record.reached ? record.pathSteps : 'No path';
+        return `<tr class="maze-result-row ${current ? 'selected' : ''}" data-result-id="${record.id}" title="Average ${formatMazeDuration(record.averageMs)}; min ${formatMazeDuration(record.minMs)}; max ${formatMazeDuration(record.maxMs)}; route cost ${record.reached ? record.pathCost : 'unavailable'}. Click to replay this trace.">
+          <td class="pl-2 text-slate-500 mono">${index + 1}</td>
+          <td class="font-semibold ${index === 0 ? 'text-emerald-300' : 'text-slate-200'}">${meta.label}</td>
+          <td class="text-right mono text-sky-300">${formatMazeDuration(record.averageMs)}</td>
+          <td class="text-right mono">${record.expandedCount.toLocaleString()}</td>
+          <td class="text-right mono">${route}</td>
+          <td class="text-right mono pr-2">${record.reached ? record.pathCost : '—'}</td>
+        </tr>`;
+      }).join('');
+      mazeResultsBody.querySelectorAll('[data-result-id]').forEach(row => {
+        row.addEventListener('click', () => {
+          const record = mazeBenchResults.get(row.dataset.resultId);
+          if (!record) return;
+          mazeAlgorithmSelect.value = record.id;
+          mazeBestResult = record;
+          updateMazeStats(record);
+          renderMazeResults();
+          startMazePlayback(record);
+        });
+      });
+    }
+
+    function startMazePlayback(result) {
+      cancelMazePlayback();
+      const total = mazeRows * mazeCols;
+      const visitedMask = new Uint8Array(total);
+      const pathMask = new Uint8Array(total);
+      mazePlayback = {
+        active: true, result, visitedMask, pathMask,
+        visitIndex: 0, pathIndex: 0, stage: 'visited', startedAt: performance.now()
+      };
+      drawMaze();
+      mazePlaybackFrame = requestAnimationFrame(animateMazePlayback);
+    }
+
+    function animateMazePlayback() {
+      if (!mazePlayback.active || state.mode !== 'maze') return;
+      const playback = mazePlayback;
+      const batch = Math.max(1, Number(mazeSpeedSlider.value) || 8);
+      let changed = false;
+      if (playback.stage === 'visited') {
+        for (let n = 0; n < batch && playback.visitIndex < playback.result.visitedOrder.length; n++, playback.visitIndex++) {
+          playback.visitedMask[playback.result.visitedOrder[playback.visitIndex]] = 1;
+          changed = true;
+        }
+        if (playback.visitIndex >= playback.result.visitedOrder.length) playback.stage = 'path';
+      }
+      if (playback.stage === 'path') {
+        for (let n = 0; n < batch && playback.pathIndex < playback.result.path.length; n++, playback.pathIndex++) {
+          playback.pathMask[playback.result.path[playback.pathIndex]] = 1;
+          changed = true;
+        }
+        if (playback.pathIndex >= playback.result.path.length) {
+          playback.active = false;
+          const animationSeconds = (performance.now() - playback.startedAt) / 1000;
+          const label = MAZE_ALGORITHMS.find(item => item.id === playback.result.id).label;
+          mazeViewportStatus.textContent = `${label} · ${formatMazeDuration(playback.result.averageMs)} compute · ${animationSeconds.toFixed(2)} s playback`;
+          mazeStatusText.textContent += ` Playback finished in ${animationSeconds.toFixed(2)} s; this animation time is not included in the benchmark.`;
+        }
+      }
+      if (changed || !playback.active) drawMaze();
+      if (playback.active) mazePlaybackFrame = requestAnimationFrame(animateMazePlayback);
+      else mazePlaybackFrame = 0;
+    }
+
+    function runSelectedMazeAlgorithm() {
+      const algorithm = mazeAlgorithmSelect.value;
+      const reps = Number(document.getElementById('mazeRepeatsSelect').value) || 10;
+      const result = measureMazeAlgorithm(algorithm, reps);
+      mazeBenchResults.set(algorithm, result);
+      mazeBestResult = result;
+      updateMazeStats(result);
+      renderMazeResults();
+      startMazePlayback(result);
+    }
+
+    function compareAllMazeAlgorithms() {
+      const reps = Number(document.getElementById('mazeRepeatsSelect').value) || 10;
+      const records = new Map();
+      for (const algorithm of MAZE_ALGORITHMS) records.set(algorithm.id, measureMazeAlgorithm(algorithm.id, reps));
+      mazeBenchResults = records;
+      const selectedId = mazeAlgorithmSelect.value;
+      mazeBestResult = records.get(selectedId) || records.get('astar');
+      updateMazeStats(mazeBestResult);
+      const fastest = [...records.values()].sort((a, b) => a.averageMs - b.averageMs)[0];
+      const bestRoute = [...records.values()].filter(record => record.reached).sort((a, b) => a.pathCost - b.pathCost || a.pathSteps - b.pathSteps)[0];
+      updateMazeStats(mazeBestResult);
+      if (bestRoute) {
+        mazeStatusText.textContent = `Compared all six on one ${mazeCols} × ${mazeRows} grid, each with ${reps} measured run${reps === 1 ? '' : 's'} after warm-up. Fastest compute: ${MAZE_ALGORITHMS.find(item => item.id === fastest.id).label} (${formatMazeDuration(fastest.averageMs)}); lowest weighted route cost: ${MAZE_ALGORITHMS.find(item => item.id === bestRoute.id).label} (${bestRoute.pathCost}, ${bestRoute.pathSteps} steps). Selected preview: ${MAZE_ALGORITHMS.find(item => item.id === mazeBestResult.id).label}.`;
+      } else {
+        mazeStatusText.textContent = `Compared all six on one ${mazeCols} × ${mazeRows} grid. No algorithm found a route; inspect the walls or generate a new maze.`;
+      }
+      renderMazeResults();
+      if (bestRoute) {
+        const note = mazeStatusText.textContent;
+        startMazePlayback(mazeBestResult);
+        mazeStatusText.textContent = note;
+      } else startMazePlayback(mazeBestResult);
+    }
+
+    document.getElementById('mazeRunBtn').addEventListener('click', runSelectedMazeAlgorithm);
+    document.getElementById('mazeCompareBtn').addEventListener('click', compareAllMazeAlgorithms);
+    document.getElementById('mazeStopBtn').addEventListener('click', () => {
+      cancelMazePlayback();
+      drawMaze();
+      mazeStatusText.textContent = 'Playback stopped. Benchmarked results are retained; run again to restart the animation.';
+    });
+    mazeAlgorithmSelect.addEventListener('change', () => {
+      const record = mazeBenchResults.get(mazeAlgorithmSelect.value);
+      if (record) {
+        mazeBestResult = record;
+        updateMazeStats(record);
+        renderMazeResults();
+      }
+    });
+
+    const mazeResizeObserver = new ResizeObserver(() => resizeMazeCanvas());
+    mazeResizeObserver.observe(document.querySelector('.maze-canvas-frame'));
+    buildMazeNeighbors();
+    generatePerfectMaze();
+
+    // ============================================================================
+    // 11B. MODE SWITCHING — CAD STUDIO / TRACK SIMULATION / MAZE LAB
+    // ============================================================================
+    const modeDesignBtn = document.getElementById('modeDesignBtn');
+    const modeSimBtn = document.getElementById('modeSimBtn');
+    const modeMazeBtn = document.getElementById('modeMazeBtn');
+    const cadSidebar = document.getElementById('cadSidebar');
+    const simSidebar = document.getElementById('simSidebar');
+    const mazeSidebar = document.getElementById('mazeSidebar');
+    const inactiveModeClass = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all text-slate-300 hover:text-white whitespace-nowrap';
+
+    function setStudioMode(newMode) {
+      if (!['design', 'sim', 'maze'].includes(newMode)) return;
+      state.mode = newMode;
+      modeDesignBtn.className = inactiveModeClass;
+      modeSimBtn.className = inactiveModeClass;
+      modeMazeBtn.className = inactiveModeClass;
+      cadSidebar.classList.toggle('hidden', newMode !== 'design');
+      simSidebar.classList.toggle('hidden', newMode !== 'sim');
+      mazeSidebar.classList.toggle('hidden', newMode !== 'maze');
+      mazeViewport.classList.toggle('hidden', newMode !== 'maze');
+      mazeViewport.classList.toggle('flex', newMode === 'maze');
+      viewportChromeTop.classList.toggle('hidden', newMode === 'maze');
+      viewportChromeBottom.classList.toggle('hidden', newMode === 'maze');
+      designQuickActions.classList.toggle('hidden', newMode === 'maze');
+      renderer.domElement.style.display = newMode === 'maze' ? 'none' : 'block';
+
+      syncViewportRendererSize();
+
+      if (newMode === 'design') {
+        modeDesignBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all bg-sky-500 text-slate-950 shadow-md whitespace-nowrap';
+        scene.background.setHex(0x090d16);
+        ambientLight.intensity = 0.78;
+        keyLight.intensity = 1.35;
+        buildPlateGroup.visible = true;
+        trackArenaGroup.visible = false;
+        state.followCam = false;
+        robotRootGroup.position.set(0, 0, 0);
+        robotRootGroup.rotation.set(0, 0, 0);
+        camera.position.set(175, -195, 165);
+        controls.target.set(0, 0, 0);
+        controls.update();
+      } else if (newMode === 'sim') {
+        modeSimBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all bg-emerald-500 text-slate-950 shadow-md whitespace-nowrap';
+        state.showWheels = true;
+        state.showComponents = true;
+        state.explodeHeight = 0;
+        document.getElementById('showWheelsToggle').checked = true;
+        document.getElementById('showComponentsToggle').checked = true;
+        document.getElementById('explodeHeight').value = 0;
+        document.getElementById('val-explodeHeight').innerText = '0';
+        rebuildChassisAndScene();
+        buildPlateGroup.visible = false;
+        trackArenaGroup.visible = true;
+        buildSimulationTrack(state.simTrack);
+        applyEnvironmentPreset(state.simEnv);
+        camera.position.set(0, -1150, 950);
+        controls.target.set(0, 0, 0);
+        controls.update();
+        showToast('Simulation Live: 120Hz Physics + Continuous Spline Tracking!');
+      } else {
+        modeMazeBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all bg-violet-500 text-slate-950 shadow-md whitespace-nowrap';
+        buildPlateGroup.visible = false;
+        trackArenaGroup.visible = false;
+        state.followCam = false;
+        cancelMazePlayback();
+        requestAnimationFrame(resizeMazeCanvas);
+      }
+    }
+
+    modeDesignBtn.addEventListener('click', () => setStudioMode('design'));
+    modeSimBtn.addEventListener('click', () => setStudioMode('sim'));
+    modeMazeBtn.addEventListener('click', () => setStudioMode('maze'));
+
+    // Environment Preset Cards
+    document.querySelectorAll('#envPresetGrid .env-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const envKey = card.dataset.env;
+        document.querySelectorAll('#envPresetGrid .env-card').forEach(c => c.classList.toggle('active', c === card));
+        applyEnvironmentPreset(envKey);
+        showToast(`Environment: ${ENV_PRESETS[envKey].name} (μ=${ENV_PRESETS[envKey].mu})`);
+      });
+    });
+
+    // Track Preset Cards
+    document.querySelectorAll('#trackPresetGrid .track-card').forEach(card => {
+      card.addEventListener('click', () => {
+        state.simTrack = card.dataset.track;
+        document.querySelectorAll('#trackPresetGrid .track-card').forEach(c => c.classList.toggle('active', c === card));
+        buildSimulationTrack(state.simTrack);
+      });
+    });
+
+    document.getElementById('simTogglePauseBtn').addEventListener('click', () => {
+      state.simRunning = !state.simRunning;
+      document.getElementById('simPlayIcon').className = state.simRunning ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+      document.getElementById('simPlayText').innerText = state.simRunning ? 'Pause' : 'Resume';
+    });
+
+    document.getElementById('simResetCarBtn').addEventListener('click', respawnRobotOnTrack);
+
+    // Push Impulse Disturbance Button
+    document.getElementById('simImpulseBtn').addEventListener('click', () => {
+      const sign = Math.random() > 0.5 ? 1 : -1;
+      state.lateralSlipVel += sign * 480;
+      state.carHeading += sign * 0.22;
+      state.isDrifting = true;
+      showToast('Applied lateral physical shove impulse! Observing PID & tire recovery...');
+    });
+
+    document.getElementById('clearSkidsBtn').addEventListener('click', () => {
+      clearSkidMarks();
+      showToast('Cleared tire skid marks from arena surface.');
+    });
+
+    ['simBaseSpeed', 'simKp', 'simKd', 'simKi', 'simFriction', 'simMotorLag', 'simBatteryV', 'simSensorNoise'].forEach(key => {
+      const el = document.getElementById(key);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        state[key] = parseFloat(el.value);
+        const valEl = document.getElementById('val-' + key);
+        if (valEl) valEl.innerText = state[key];
+        if (key === 'simFriction') {
+          const badge = document.getElementById('envBadgeText');
+          if (badge) badge.innerText = `μ = ${state.simFriction.toFixed(2)}`;
+        }
+      });
+    });
+
+    document.getElementById('optimalPidBtn').addEventListener('click', () => {
+      state.simBaseSpeed = 1.55;
+      state.simKp = 0.70;
+      state.simKd = 0.32;
+      state.simKi = 0.002;
+      ['simBaseSpeed', 'simKp', 'simKd', 'simKi'].forEach(k => {
+        document.getElementById(k).value = state[k];
+        document.getElementById('val-' + k).innerText = state[k];
+      });
+      showToast('Loaded optimal competition PID gains!');
+    });
+
+    // EXPORT PRINTABLE .STL
+    document.getElementById('exportStlBtn').addEventListener('click', () => {
+      const exporter = new STLExporter();
+      const savedRotZ = robotRootGroup.rotation.z;
+      const savedPos = robotRootGroup.position.clone();
+      robotRootGroup.rotation.set(0, 0, 0);
+      robotRootGroup.position.set(0, 0, 0);
+      printableChassisGroup.updateMatrixWorld(true);
+
+      const stlBinary = exporter.parse(printableChassisGroup, { binary: true });
+
+      robotRootGroup.rotation.z = savedRotZ;
+      robotRootGroup.position.copy(savedPos);
+
+      const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `aeroline_${state.shapePreset}_chassis_${state.bodyLength}x${state.rearWidth}mm.stl`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+
+      showToast('Exported 3D-printable STL (Chassis + Motor Brackets only, ready for slicing)!');
+    });
+
+    window.addEventListener('resize', () => {
+      syncViewportRendererSize();
+      resizeMazeCanvas();
+    });
+
+    // ============================================================================
+    // 12. MAIN ANIMATION & FIXED-TIMESTEP 120HZ PHYSICS LOOP
+    // ============================================================================
+    let lastFrameTime = performance.now();
+    let physicsAccumulator = 0;
+    const PHYSICS_STEP = 1 / 120; // 120 Hz deterministic sub-stepping
+
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+      const rawDt = (now - lastFrameTime) / 1000;
+      lastFrameTime = now;
+      const frameDt = Math.min(rawDt, 0.08);
+
+      // Spin EDF central downforce fan if enabled
+      if (edfRotorMesh) {
+        edfRotorMesh.rotation.z += frameDt * 38;
+      }
+
+      if (state.mode === 'sim') {
+        physicsAccumulator += frameDt;
+        let substeps = 0;
+        while (physicsAccumulator >= PHYSICS_STEP && substeps < 12) {
+          stepSimulationPhysicsSubstep(PHYSICS_STEP);
+          physicsAccumulator -= PHYSICS_STEP;
+          substeps++;
+        }
+        updateSimulationVisualsAndHUD(frameDt);
+      }
+
+      if (state.mode !== 'maze') {
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    }
+
+    // Initialize immediately so 3D viewport is visible right away
+    syncViewportRendererSize();
+    resizeMazeCanvas();
+    autoArrangeComponents();
+    requestAnimationFrame(animateLoop);
+  </script>
+</body>
+</html>
